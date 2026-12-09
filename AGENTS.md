@@ -1,0 +1,77 @@
+# gh-stackx: Agent Instructions
+
+A `gh` extension layered on [`github/gh-stack`](https://github.com/github/gh-stack) for stacks that several engineers push to. `gh stack sync` and `gh stack push` push every branch from local state, so a stale local copy of a teammate's layer overwrites their newer commits; and when a base PR merges, GitHub restacks every remote branch and each collaborator's local copy diverges. stackx decides per layer, with git, which side's copy to keep, and pushes only what changed, each branch with an explicit lease.
+
+stackx reads `gh stack view --json` and owns only its own state (below). gh-stack's stack file, locks and journals under `<common-dir>/gh-stack*` belong to gh-stack: read them through `gh stack`, and change stacks through `gh stack` commands.
+
+Requires git 2.38+ and `gh` with `github/gh-stack` installed.
+
+## Status: Go port in progress
+
+stackx began as a bash script, kept in the author's dotfiles at `claude/.claude/skills/gh-stackx/gh-stackx`. The port proceeds in stages, each checked before the next:
+
+1. **Port**: identical commands, flags, exit codes, output and state. `test/run.sh` is the acceptance test; the port is done when it passes against the Go binary and its output matches the bash script's, once SHAs, backup ids and temp paths are normalised.
+2. **Look**: Lip Gloss output, and `status --json` for the skill to read.
+3. **Speed**: run `git fetch`, `gh stack view` and the PR query concurrently; cache range-diff and diffstat results by SHA.
+
+Keep stage 1 a faithful port: behaviour changes wait for their own stage, so a failing test always means a porting bug.
+
+## Build and test
+
+```sh
+go build -o gh-stackx .     # the binary test/run.sh and `gh extension install .` expect
+go vet ./...                # before tests
+go test ./...
+bash test/run.sh            # sandbox scenarios; exits 1 if a check fails
+```
+
+Install locally: `gh extension remove stackx; gh extension install .` (the bash version may already hold the name).
+
+`test/run.sh` builds throwaway repos with a bare "GitHub" remote and fakes gh through two env hooks, which tests may use and production code must keep honouring:
+
+- `STACKX_STACK_JSON=<file>`: read this instead of `gh stack view --json`.
+- `STACKX_NO_GH=1`: skip the GitHub PR query.
+
+New behaviour gets a scenario in `test/run.sh` with `check` assertions, plus Go unit tests for pure logic (range-diff and shortstat parsing, base selection). Tests use real git in `t.TempDir()` repos, not mocks: the logic under test is git's answer.
+
+## Layout
+
+Follows gh-stack's conventions so the two read alike: `main.go` calls `cmd.Execute()`; one cobra command per file in `cmd/`; the engine in `internal/stackx`, which shells out to git through `internal/stackx/git.go`.
+
+## Contract with the skill
+
+A Claude skill drives stackx (in the dotfiles, `claude/.claude/skills/gh-stackx/SKILL.md`). It relies on:
+
+- **Exit codes**: 0 ok, 1 error, 3 pull needs `--keep`/`--take` or a rebase conflict is waiting, 4 push blocked by a guard. These differ from gh-stack's codes on purpose; keep them.
+- **No terminal means no change**: `push`, `prune` and `restore` without `--yes` and without a terminal print the plan, change nothing, and exit 0.
+- **Plain output when piped**: colour and styling only on a terminal, and never when `NO_COLOR` is set.
+
+When a command, flag, exit code or output line the skill quotes changes, update `SKILL.md` in the same change.
+
+## State (all local)
+
+| Where | What |
+|---|---|
+| `refs/stackx/synced/<branch>` | GitHub's tip the last time local and GitHub agreed |
+| `refs/stackx/synced-base/<branch>` | That layer's base at the same moment |
+| `refs/stackx/backup/<id>/<branch>` | Branch tips before a move; newest 10 ids kept |
+| `<common-dir>/stackx/pull-state` | A paused pull (line format `key=value`, `entry=` fields joined by `\|`) |
+
+Users have this state from the bash version: read and write it in the same format. The sync records are what let pull tell "GitHub only restacked" from "a teammate edited", so most diverged layers resolve without asking.
+
+## Safety invariants
+
+Every change preserves these; each exists because a shared stack punishes its absence.
+
+- **Pull moves branches all or nothing.** Replays run detached; branch refs move in one `git update-ref --stdin` transaction only after every replay succeeds, after a backup. A conflict pauses with no branch moved.
+- **Pull never rebases onto trunk.** Taking trunk is the user's `gh stack rebase`.
+- **Push is atomic and leased per branch**: `git push --atomic` with `--force-with-lease=refs/heads/<b>:<GitHub sha just fetched>`, pushing only layers that differ from GitHub.
+- **Push blocks (exit 4)** when it would drop commits or edits GitHub has and local lacks, or when a PR's diff would grow far past its current size. `--allow` / `--allow-size` override per branch.
+- **Branches checked out in another worktree stay put.**
+
+## Non-obvious things
+
+- **Layer base** (`layerBase`): where a layer starts decides which commits a replay carries. The parent's tip wins when the layer contains it; otherwise the latest candidate the layer contains, from: the other side's parent tip, `synced/<parent>`, `synced-base/<branch>`, heads of merged layers in between, then trunk. Without the sync candidates, a layer whose parent was amended or left unrestacked falls back to trunk and replays every lower layer's commits into it (fixed in the bash version before the port).
+- **Ref snapshot**: `loadRefs` snapshots refs once per classification, and `ref()` reads the snapshot, so sync records written during `classifyAll` are not seen by `decideAll` in the same run. The bash version behaves this way; keep it.
+- **range-diff sides**: side 1 is GitHub's layer, side 2 the local one, so `>` counts local-only commits and `<` GitHub-only ones.
+- **Status records sync points**: `status` writes `refs/stackx/synced/*` for in-sync layers. That write is intended; it is the cheapest moment to learn a sync point.

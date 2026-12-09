@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# Sandbox scenarios for gh-stackx. No GitHub: stack JSON is generated, PR lookups are off.
+set -euo pipefail
+X="$(cd "$(dirname "$0")/.." && pwd)/gh-stackx"
+ROOT=$(mktemp -d "${TMPDIR:-/tmp}/stackx-test.XXXXXX")
+cd "$ROOT"
+export STACKX_NO_GH=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+q() { "$@" >/dev/null 2>&1; }
+step() { printf '\n========== %s\n' "$*"; }
+
+git init -q --bare remote.git
+git clone -q remote.git me 2>/dev/null
+cd me
+git switch -q -c main
+for f in f1 f2 f3 f4 f5; do printf 'line1\nline2\nline3\n' > $f; done
+git add . && git commit -qm "init" && git push -q origin main
+mk() { git switch -q -c "$1" "$2"; printf '%s\n' "$3" >> "$4"; git commit -qam "$1: edit $4"; }
+mk b1 main "b1 change" f1
+mk b2 b1 "b2 change" f2
+mk b3 b2 "b3 change" f3
+mk b4 b3 "b4 change" f4
+mk b5 b4 "b5 change" f5
+git push -q origin b1 b2 b3 b4 b5
+
+# stack JSON from current local refs; merged list as args
+stack_json() {
+  local merged=" $* " prev=main out='{"trunk":"main","currentBranch":"'"$(git branch --show-current)"'","branches":['
+  local b first=1 m
+  for b in b1 b2 b3 b4 b5; do
+    m=false; case "$merged" in *" $b "*) m=true ;; esac
+    h=$(git rev-parse -q --verify "refs/heads/$b" || git rev-parse "refs/stackx/test-merged/$b")
+    base=$(git rev-parse -q --verify "refs/heads/$prev" 2>/dev/null || git rev-parse "refs/stackx/test-merged/$prev")
+    [ $first = 1 ] || out="$out,"; first=0
+    out="$out{\"name\":\"$b\",\"head\":\"$h\",\"base\":\"$base\",\"isCurrent\":false,\"isMerged\":$m,\"isQueued\":false,\"needsRebase\":false}"
+    prev=$b
+  done
+  echo "$out]}" > ../stack-me.json
+}
+export STACKX_STACK_JSON=$ROOT/stack-me.json
+
+step "baseline status (all in sync)"
+git switch -q b3
+stack_json
+$X status
+
+cd "$ROOT"; git clone -q remote.git mate 2>/dev/null; cd mate
+for b in b1 b2 b3 b4 b5; do q git branch "$b" "origin/$b"; done
+git switch -q main
+
+step "teammate: squash-merge b1, GitHub-style restack of b2..b5 onto new main"
+git merge -q --squash b1 && git commit -qm "b1 squashed (#1)" && git push -q origin main
+old=b1
+for b in b2 b3 b4 b5; do
+  oldtip=$(git rev-parse $b)
+  if [ $b = b2 ]; then git rebase -q --onto main "$(git rev-parse b1)" $b; else git rebase -q --onto "$prevnew" "$prevold" $b; fi
+  prevold=$oldtip; prevnew=$(git rev-parse $b)
+done
+git push -q -f origin b2 b3 b4 b5
+
+cd "$ROOT/me"
+step "me: unpushed commit on b3 that conflicts with b4, then local restack of b4/b5 (resolving conflict)"
+git switch -q b3
+printf 'line1\nline2 EDITED by b3\nline3\n' > f4; git commit -qam "b3: local work touching f4"
+oldb3=$(git rev-parse b3@{1})
+git switch -q b4
+if ! git rebase -q --onto b3 "$oldb3" b4 2>/dev/null; then
+  printf 'line1\nline2 EDITED by b3\nline3\nb4 change\n' > f4; git add f4; GIT_EDITOR=true git rebase --continue >/dev/null 2>&1 || true
+fi
+oldb4=$(git rev-parse ORIG_HEAD)
+git rebase -q --onto b4 "$(git merge-base "$oldb4" b5)" b5 2>/dev/null || git rebase -q --onto b4 b4@{2} b5
+git switch -q b3
+git update-ref refs/stackx/test-merged/b1 "$(git rev-parse b1)"
+stack_json b1
+git fetch -q origin
+
+step "status after teammate restack + my local work"
+$X status --no-fetch || true
+
+step "no sync record for b4 -> pull must ask (expect exit 3)"
+git update-ref -d refs/stackx/synced/b4; git update-ref -d refs/stackx/synced-base/b4
+set +e; $X pull --no-fetch; echo "exit=$?"; set -e
+git branch --show-current; git log --oneline -1 b3
+
+step "pull --keep b4"
+$X pull --no-fetch --keep b4
+echo "--- b3 layer:"; git log --oneline origin/b2..b3
+echo "--- b4 content f4:"; cat <(git show b4:f4)
+echo "--- chain check"; for p in "origin/main b2" "b2 b3" "b3 b4" "b4 b5"; do set -- $p; git merge-base --is-ancestor $1 $2 && echo "$2 contains $1"; done
+
+step "push dry (non-tty, no --yes)"
+stack_json b1
+$X push --no-fetch
+step "push --yes"
+$X push --no-fetch --yes
+$X status
+
+step "teammate adds commit to b5 and pushes"
+cd "$ROOT/mate"; git fetch -q origin; git switch -q -C b5 origin/b5
+echo "mate b5 extra" >> f5; git commit -qam "b5: teammate commit"; git push -q origin b5
+cd "$ROOT/me"
+step "me: amend b3 and restack locally with stale b5, then push (expect BLOCK, exit 4)"
+git switch -q b3; echo "b3 more" >> f3; git commit -qam "b3: more local work"
+git switch -q b5; git rebase -q --update-refs --onto b3 b3@{1} b5 2>/dev/null || true
+git switch -q b3
+stack_json b1
+git fetch -q origin
+set +e; $X push --no-fetch --yes; echo "exit=$?"; set -e
+
+step "pull (should take teammate's b5 and replay it onto my b4)"
+$X pull --no-fetch
+git log --oneline -3 b5
+step "push --yes after pull"
+$X push --no-fetch --yes
+
+step "conflict path: teammate edits b2 on the same line my new b3 commit touches"
+cd "$ROOT/mate"; git fetch -q origin; git switch -q -C b2 origin/b2
+printf 'line1\nline2 TEAMMATE\nline3\n' > f3; git commit -qam "b2: teammate edits f3"; git push -q origin b2
+cd "$ROOT/me"
+git switch -q b3; printf 'line1\nline2 ME\nline3\nb3 change\nb3 more\n' > f3; git commit -qam "b3: me edits f3 line2"
+git rebase -q --update-refs --onto b3 b3@{1} b5 2>/dev/null; git switch -q b3
+stack_json b1
+git fetch -q origin
+set +e; $X pull --no-fetch; echo "exit=$?"; set -e
+step "abort"
+$X pull --abort; git branch --show-current; git status -sb | head -1
+step "pull again, resolve, continue"
+set +e; $X pull --no-fetch; echo "exit=$?"; set -e
+printf 'line1\nline2 TEAMMATE+ME\nline3\nb3 change\nb3 more\n' > f3; git add f3
+$X pull --continue
+git show b3:f3
+
+step "prune merged b1 (non-tty without --yes, then --yes), then restore"
+stack_json b1
+$X prune
+$X prune --yes
+git branch --list b1
+$X restore
+id=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | sed -E 's#refs/stackx/backup/([^/]+)/.*#\1#' | sort -u | tail -1)
+$X restore "$id" --yes
+git branch --list b1
+
+# ---------------------------------------------------------------- layer bases
+# Fresh sandboxes. A layer's base must follow its parent's previous position, so pull
+# never replays a lower layer's commits into the layer above.
+FAILS=0
+check() { if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; FAILS=$((FAILS + 1)); fi; }
+
+# Three layers c1 <- c2 <- c3 on main in $ROOT/$1, pushed, synced. Leaves cwd in $ROOT/$1.
+fresh_stack() {
+  cd "$ROOT"; rm -rf "$1" "$1.git" "$1-mate"
+  git init -q --bare "$1.git"; git clone -q "$1.git" "$1" 2>/dev/null; cd "$1"; git switch -q -c main
+  for f in g1 g2 g3; do printf 'a\nb\nc\n' > $f; done; git add .; git commit -qm init; git push -q origin main
+  git switch -q -c c1; echo c1 >> g1; git commit -qam c1
+  git switch -q -c c2; echo "c2 v1" >> g2; git commit -qam c2
+  git switch -q -c c3; echo c3 >> g3; git commit -qam c3
+  git push -q origin c1 c2 c3
+  export STACKX_STACK_JSON=$ROOT/$1.json
+  stack_json3; $X status >/dev/null
+}
+stack_json3() { # [merged branch]
+  local p=main c="" b m
+  { printf '{"trunk":"main","branches":['
+    for b in c1 c2 c3; do
+      m=false; if [ "$b" = "${1:-}" ]; then m=true; fi
+      printf '%s{"name":"%s","head":"%s","base":"%s","isMerged":%s,"isQueued":false}' "$c" $b "$(git rev-parse $b)" "$(git rev-parse $p)" $m
+      c=,; p=$b
+    done
+    echo ']}'; } > "$STACKX_STACK_JSON"
+}
+
+step "teammate amends c2 and force-pushes; I have no local work; pull"
+fresh_stack amend
+git clone -q ../amend.git ../amend-mate 2>/dev/null; cd ../amend-mate
+git switch -q c2; printf 'a\nb\nc\nc2 v2 amended\n' > g2; git commit -q --amend -am "c2 amended"; git push -q -f origin c2
+cd ../amend; git fetch -q origin; stack_json3
+set +e; $X pull --no-fetch; rc=$?; set -e
+check "pull exits 0" '[ $rc = 0 ]'
+check "c2 is GitHub's amended copy" '[ "$(git rev-parse c2)" = "$(git rev-parse origin/c2)" ]'
+check "c3 layer is one commit" '[ "$(git rev-list --count c2..c3)" = 1 ]'
+check "c3 has no old c2 content" '! git show c3:g2 | grep -q "c2 v1"'
+
+step "c1 squash-merged and GitHub restacked c2/c3; I commit on old c2 without restacking c3; pull, then push"
+fresh_stack norestack
+git clone -q ../norestack.git ../norestack-mate 2>/dev/null; cd ../norestack-mate
+git branch -q c1 origin/c1; git branch -q c2 origin/c2; git branch -q c3 origin/c3
+git merge -q --squash c1 >/dev/null; git commit -qm "c1 (#1)"; git push -q origin main
+oc2=$(git rev-parse c2); git rebase -q --onto main c1 c2; git rebase -q --onto c2 "$oc2" c3
+git push -q -f origin c2 c3
+cd ../norestack; git fetch -q origin
+git switch -q c2; echo "c2 more" >> g2; git commit -qam "c2: more"
+git switch -q c3; stack_json3 c1
+set +e; $X pull --no-fetch; rc=$?; set -e
+check "pull exits 0" '[ $rc = 0 ]'
+check "c3 contains new c2" 'git merge-base --is-ancestor c2 c3'
+check "c3 layer is one commit" '[ "$(git rev-list --count c2..c3)" = 1 ]'
+check "c3 is on new main" 'git merge-base --is-ancestor origin/main c3'
+stack_json3 c1
+set +e; $X push --no-fetch --yes; rc=$?; set -e
+check "push exits 0" '[ $rc = 0 ]'
+check "GitHub c3 matches local" '[ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
+
+echo
+if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi
+echo "ALL SCENARIOS RAN"
