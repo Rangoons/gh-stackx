@@ -7,25 +7,65 @@ import (
 
 const unreachable = "owner unknown: couldn't reach the remote"
 
-// ownerNote says whose PR a push touches when it isn't the viewer's: kind is
-// the push kind, commits how many a fast-forward adds. Logins compare without
-// case, as GitHub's do. Empty when the PR is the viewer's or the push is new.
-func ownerNote(viewer, owner, kind string, commits int) string {
+// ownerKind is how a push touches a PR's owner.
+type ownerKind int
+
+const (
+	ownerYours    ownerKind = iota // your PR, or a new branch: nothing to say
+	ownerUnknown                   // the PR's author or your login is unknown
+	ownerAdds                      // fast-forward onto someone else's PR
+	ownerRewrites                  // rewrite of someone else's PR
+)
+
+// prOwner says whose PR a push touches when it isn't yours.
+type prOwner struct {
+	kind    ownerKind
+	login   string
+	commits int
+}
+
+// ownerOf decides whose PR a push of kind touches: commits is how many a
+// fast-forward adds. Logins compare without case, as GitHub's do.
+func ownerOf(viewer, owner, kind string, commits int) prOwner {
 	switch {
 	case kind == "new":
-		return ""
+		return prOwner{}
 	case viewer == "" || owner == "":
-		return "owner unknown"
+		return prOwner{kind: ownerUnknown}
 	case strings.EqualFold(viewer, owner):
-		return ""
+		return prOwner{}
 	case kind == "fast-fwd":
+		return prOwner{kind: ownerAdds, login: owner, commits: commits}
+	}
+	return prOwner{kind: ownerRewrites, login: owner}
+}
+
+// note is the plan's note for the push row, or "".
+func (o prOwner) note() string {
+	switch o.kind {
+	case ownerUnknown:
+		return "owner unknown"
+	case ownerAdds:
 		s := "s"
-		if commits == 1 {
+		if o.commits == 1 {
 			s = ""
 		}
-		return sprintf("adds %d commit%s to @%s's PR", commits, s, owner)
+		return sprintf("adds %d commit%s to @%s's PR", o.commits, s, o.login)
+	case ownerRewrites:
+		return sprintf("rewrites @%s's PR", o.login)
 	}
-	return sprintf("rewrites @%s's PR", owner)
+	return ""
+}
+
+// line is the line printed above the confirmation for PR #pr on branch, or "".
+func (o prOwner) line(pr, branch string) string {
+	switch o.kind {
+	case ownerUnknown:
+		return sprintf("owner unknown: PR #%s (%s).", pr, branch)
+	case ownerAdds, ownerRewrites:
+		return sprintf("Not your PR: %s #%s (%s).", o.note(), pr, branch)
+	}
+	return ""
 }
 
 const pushRow = "%-8s %-10s %-18s %-18s %-8s %s\n"
@@ -136,14 +176,15 @@ func (a *App) Push() error {
 			if a.prsFailed {
 				notes = append(notes, unreachable)
 				unknown = true
-			} else if ly.PR.Known {
-				author := ly.PRAuth
-				if author == "?" {
-					author = ""
+			} else if a.prsLoaded {
+				author := "" // stays unknown when the PR is missing from the answer
+				if ly.PR.Known && ly.PRAuth != "?" {
+					author = ly.PRAuth
 				}
-				if on := ownerNote(a.viewer, author, kind, a.Git.Count(ly.R+".."+ly.L)); on != "" {
-					notes = append(notes, on)
-					owners = append(owners, sprintf("%s #%s (%s)", on, ly.PRNum, n))
+				o := ownerOf(a.viewer, author, kind, a.Git.Count(ly.R+".."+ly.L))
+				if o.kind != ownerYours {
+					notes = append(notes, o.note())
+					owners = append(owners, o.line(ly.PRNum, n))
 				}
 			}
 		}
@@ -165,11 +206,7 @@ func (a *App) Push() error {
 		a.println(unreachable)
 	}
 	for _, o := range owners {
-		if rest, ok := strings.CutPrefix(o, "owner unknown "); ok {
-			a.printf("owner unknown: PR %s.\n", rest)
-		} else {
-			a.printf("Not your PR: %s.\n", o)
-		}
+		a.println(o)
 	}
 	count := len(refspecs)
 	if err := a.confirm(sprintf("Push %d branches to %s?", count, a.remote), sprintf("push these %d branches", count)); err != nil {

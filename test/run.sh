@@ -228,6 +228,9 @@ check "not blocked" '! echo "$out" | grep -q BLOCK'
 sed 's/"alice"}}}}}/"me"}}}}}/' ../owner-prs.json > ../owner-prs-mine.json
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs-mine.json $X push --no-fetch 2>&1); echo "$out"
 check "own PR (login in other case) not named" '! echo "$out" | grep -q "#13 (c3)" && echo "$out" | grep -q "#12 (c2)"'
+grep -v '"p13"' ../owner-prs.json | sed 's/"alice"}},$/"alice"}}}}}/' > ../owner-prs-no13.json
+out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs-no13.json $X push --no-fetch 2>&1); echo "$out"
+check "PR missing from the answer: owner unknown" 'echo "$out" | grep -qxF "owner unknown: PR #13 (c3)."'
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/missing.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
 check "query failure: push still offered" '[ $rc = 0 ] && echo "$out" | grep -q "Re-run with --yes"'
 check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach the remote"'
