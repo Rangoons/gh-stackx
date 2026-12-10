@@ -188,3 +188,21 @@ func TestRangeDiffPairsReplayedSmallCommits(t *testing.T) {
 		t.Fatalf("RangeDiff = %+v, want %+v", got, want)
 	}
 }
+
+// TestRangeDiffKeepsUnrelatedCommitsApart guards the creation factor chosen for
+// bug 2: two unrelated commits (different files, different messages) on the
+// two sides are one remote-only and one local-only commit, not one edited.
+func TestRangeDiffKeepsUnrelatedCommitsApart(t *testing.T) {
+	r := newRepo(t)
+	base := r.run("rev-parse", "HEAD")
+	r.run("switch", "-q", "-c", "github")
+	github := r.commit("add the parser", "parser.txt", "parse one\nparse two\n")
+	r.run("switch", "-q", "-c", "local", base)
+	local := r.commit("fix the login page", "login.txt", "login fix\n")
+
+	got := r.git.RangeDiff(base, github, base, local)
+	want := RDCounts{LocalOnly: 1, RemoteOnly: 1}
+	if got != want {
+		t.Fatalf("RangeDiff = %+v, want %+v", got, want)
+	}
+}
