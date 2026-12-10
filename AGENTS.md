@@ -35,6 +35,10 @@ Install locally: `gh extension remove stackx; gh extension install .` (the bash 
 
 New behaviour gets a scenario in `test/run.sh` with `check` assertions, plus Go unit tests for pure logic (range-diff and shortstat parsing, base selection). Tests use real git in `t.TempDir()` repos, not mocks: the logic under test is git's answer.
 
+## Releasing
+
+Push a `v*` tag on `main` (e.g. `git tag v0.3.0 && git push origin v0.3.0`). `.github/workflows/release.yml` runs `cli/gh-extension-precompile`, which cross-compiles the binaries `gh extension install Rangoons/gh-stackx` downloads, attaches them to a GitHub release, and stamps `cmd.version` with the tag minus its `v`. The `version` in `cmd/root.go` is only the fallback for local builds; bump it with the tag.
+
 ## Layout
 
 Follows gh-stack's conventions so the two read alike: `main.go` calls `cmd.Execute()`; one cobra command per file in `cmd/`; the engine in `internal/stackx`, which shells out to git through `internal/stackx/git.go`.

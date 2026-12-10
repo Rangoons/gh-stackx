@@ -11,7 +11,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const version = "0.2.0"
+// version is overridden at release by -ldflags -X from the tag (see .github/workflows/release.yml).
+var version = "0.2.0"
 
 var remote string
 
