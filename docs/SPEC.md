@@ -58,7 +58,7 @@ The Go binary replaces the bash script on the owner's machine, then for the team
       teammate's PR is never a surprise; rules decided in #4. *Done when* a
       `test/run.sh` scenario with a faked author shows the warning, and the
       skill relays it before asking for a yes.
-- [ ] **1.9 Bug 2** (#10). After the conflict scenario, b3 reports "0 edited,
+- [x] **1.9 Bug 2** (#10). After the conflict scenario, b3 reports "0 edited,
       +3/+2" where 2 same and 1 or 2 changed is expected. Find whether
       `rangeDiff` inputs or counting are wrong; fix with a test.
 - [ ] **1.10 Push refuses while out of sync** (#20): when pull would move any
