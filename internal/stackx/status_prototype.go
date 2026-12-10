@@ -389,7 +389,7 @@ func variantCards(v pView) string {
 		parts = append(parts, fmt.Sprintf("%d to push", n["push"]))
 	}
 	fmt.Fprintf(&b, "%s %s   %s\n\n", cBold.Render(verdict), strings.Join(parts, ", "), cDim.Render(fmt.Sprintf("%d layers · %s", len(v.Rows), v.header())))
-	card := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("8")).Padding(0, 1).Width(64)
+	card := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("8")).Padding(0, 1).Width(76)
 	for _, r := range v.Rows {
 		if r.State == "in sync" || r.State == "merged" {
 			q := r.glyph() + " " + r.Branch
@@ -427,6 +427,93 @@ func variantCards(v pView) string {
 	return b.String()
 }
 
+// ---------- variant E: D's cards, grouped like B, diff spelled out ----------
+
+func words(st Stat) string {
+	f := "files"
+	if st.Files == 1 {
+		f = "file"
+	}
+	return fmt.Sprintf("%d %s, %s %s", st.Files, f, cGreen.Render(fmt.Sprintf("+%d", st.Add)), cRed.UnsetBold().Render(fmt.Sprintf("−%d", st.Del)))
+}
+
+func variantGroupedCards(v pView) string {
+	var b strings.Builder
+	n := map[string]int{}
+	for _, r := range v.Rows {
+		switch {
+		case r.Choice == "decide":
+			n["decide"]++
+		case r.Choice == "take remote":
+			n["pull"]++
+		case r.Choice == "keep local" && r.State != "in sync":
+			n["push"]++
+		}
+	}
+	verdict := cGreen.Render("In sync.")
+	if n["decide"]+n["pull"] > 0 {
+		verdict = cYellow.Render("Out of sync.")
+	} else if n["push"] > 0 {
+		verdict = cCyan.Render("Ahead of the remote.")
+	}
+	fmt.Fprintf(&b, "%s   %s\n", cBold.Render(verdict), cDim.Render(fmt.Sprintf("%d layers · %s", len(v.Rows), v.header())))
+	card := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("8")).Padding(0, 1).Width(76)
+	groups := []struct {
+		title string
+		style lipgloss.Style
+		match func(pRow) bool
+	}{
+		{"You decide", cRed, func(r pRow) bool { return r.Choice == "decide" }},
+		{"Pull takes the remote", cYellow, func(r pRow) bool { return r.Choice == "take remote" }},
+		{"Push sends local", cCyan, func(r pRow) bool { return r.Choice == "keep local" && r.State != "in sync" }},
+	}
+	for _, g := range groups {
+		var cards []string
+		for _, r := range v.Rows {
+			if !g.match(r) {
+				continue
+			}
+			title := cBold.Render(r.Branch) + " " + cDim.Render(r.PR)
+			if o := r.owner(); o != "" {
+				title += " · " + o
+			}
+			if r.Current {
+				title += cDim.Render(" (here)")
+			}
+			body := r.glyph() + " " + r.words()
+			if r.DiffNow.Known {
+				body += "\n" + cDim.Render("PR diff: ") + words(r.DiffNow)
+				if r.DiffAfter.Files > 0 || r.DiffAfter.Add > 0 {
+					body += cDim.Render("  → after push: ") + words(r.DiffAfter)
+				}
+			}
+			if r.Choice == "decide" {
+				body += "\n" + "keep local: " + cBold.Render("--keep "+r.Branch) + "   take remote: " + cBold.Render("--take "+r.Branch)
+			}
+			cards = append(cards, card.Render(title+"\n"+body))
+		}
+		if len(cards) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "\n%s %s\n%s\n", g.style.Render(g.title), cDim.Render(fmt.Sprintf("(%d)", len(cards))), strings.Join(cards, "\n"))
+	}
+	var quiet []string
+	for _, r := range v.Rows {
+		if r.State == "in sync" || r.State == "merged" {
+			q := r.glyph() + " " + r.Branch
+			if r.Prunable {
+				q += cDim.Render(" (merged, prunable)")
+			}
+			quiet = append(quiet, q)
+		}
+	}
+	if len(quiet) > 0 {
+		b.WriteString("\n" + cDim.Render("Nothing to do  ") + strings.Join(quiet, cDim.Render("   ")) + "\n")
+	}
+	b.WriteString("\n" + cBold.Render("Next: ") + v.nextCmd() + "\n")
+	return b.String()
+}
+
 // ---------- switcher ----------
 
 var protoVariants = []struct {
@@ -437,6 +524,7 @@ var protoVariants = []struct {
 	{"Grouped by next step", variantGrouped},
 	{"Local | remote lanes", variantLanes},
 	{"Verdict + cards", variantCards},
+	{"Grouped cards (D + B)", variantGroupedCards},
 }
 
 func (a *App) protoStatus(demo bool) error {
@@ -473,7 +561,7 @@ func (a *App) protoStatus(demo bool) error {
 		v := view()
 		out := protoVariants[i].fn(v)
 		label := fmt.Sprintf("◀  %c (%s) · %s data  ▶", 'A'+i, protoVariants[i].name, v.Source)
-		out += "\n\n" + bar.Render(label) + cDim.Render("   ←/→ or 1-4 switch · d live/demo · q quit")
+		out += "\n\n" + bar.Render(label) + cDim.Render("   ←/→ or 1-5 switch · d live/demo · q quit")
 		fmt.Print("\033[H\033[2J" + strings.ReplaceAll(out, "\n", "\r\n"))
 		n, _ := os.Stdin.Read(buf)
 		k := string(buf[:n])
@@ -485,7 +573,7 @@ func (a *App) protoStatus(demo bool) error {
 			i = (i + 1) % len(protoVariants)
 		case k == "\x1b[D" || k == "h":
 			i = (i + len(protoVariants) - 1) % len(protoVariants)
-		case k >= "1" && k <= "4":
+		case k >= "1" && k <= "5":
 			i = int(k[0] - '1')
 		case k == "d":
 			demo = !demo
