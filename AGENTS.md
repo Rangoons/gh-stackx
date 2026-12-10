@@ -75,3 +75,9 @@ Every change preserves these; each exists because a shared stack punishes its ab
 - **Ref snapshot**: `loadRefs` snapshots refs once per classification, and `ref()` reads the snapshot, so sync records written during `classifyAll` are not seen by `decideAll` in the same run. The bash version behaves this way; keep it.
 - **range-diff sides**: side 1 is GitHub's layer, side 2 the local one, so `>` counts local-only commits and `<` GitHub-only ones.
 - **Status records sync points**: `status` writes `refs/stackx/synced/*` for in-sync layers. That write is intended; it is the cheapest moment to learn a sync point.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on Rangoons/gh-stackx, through the `gh` CLI. See `docs/agents/issue-tracker.md`.

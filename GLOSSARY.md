@@ -50,4 +50,4 @@ Each layer is in exactly one state.
 
 **Backup**: a saved copy of every branch, taken before `pull` or `prune` moves anything. The newest 10 are kept; `restore <id>` brings one back.
 
-**Block**: push refusing a layer, for one of four reasons: **out of sync** (pull first), **drops remote commits** (the push would lose commits only the remote has), **parent not pushed** (the layer would sit on a parent the remote doesn't have), **diff too large** (the PR's diff would balloon, usually a replay gone wrong). Each but out of sync has an override flag.
+**Block**: push refusing a layer, for one of four reasons: **out of sync** (pull first), **drops remote commits** (the push would lose commits only the remote has), **not on parent** (the layer doesn't contain its parent's tip: restack it first), **diff too large** (the PR's diff would balloon, usually a replay gone wrong). Drops remote commits and diff too large have override flags; out of sync and not on parent are fixed by pulling or restacking.

@@ -112,7 +112,7 @@ To compare the two sides of any layer: `git range-diff <remote.base>..<remote.he
 }
 ```
 
-One entry per layer with something to push. `kind`: `new`, `fast-forward`, `force`. `blocked.reason`: `out-of-sync`, `drops-remote-commits`, `parent-not-pushed`, `diff-too-large`; `override` is the flag that lifts it, or `null` when none does. `applied` is false for the plan (no `--yes`). Pushing to someone else's PR is read from the layer's `pr.mine`, `pr.owner` and the entry's `kind`.
+One entry per layer with something to push. `kind`: `new`, `fast-forward`, `force`. `blocked.reason`: `out-of-sync`, `drops-remote-commits`, `not-on-parent`, `diff-too-large`; `override` is the flag that lifts it (`--allow <branch>` for drops-remote-commits, `--allow-size <branch>` for diff-too-large), or `null` for out-of-sync and not-on-parent, which pulling or restacking fixes. `applied` is false for the plan (no `--yes`). Pushing to someone else's PR is read from the layer's `pr.mine`, `pr.owner` and the entry's `kind`.
 
 ### `prune`
 
