@@ -61,8 +61,8 @@ The Go binary replaces the bash script on the owner's machine, then for the team
 - [x] **1.9 Bug 2** (#10). After the conflict scenario, b3 reported "0 edited,
       +3/+2"; it now reports "2 edited, +1/+0" (1 same, 2 edited, 1
       local-only). The original "2 same" expectation was wrong. Fix: run
-      range-diff with `--creation-factor=90`, since the default (60) left
-      unrelated commits unpaired and 100 paired unrelated commits.
+      range-diff with `--creation-factor=90` (100 paired unrelated
+      commits).
 - [x] **1.10 Push refuses while out of sync** (#20): when pull would move any
       branch, push stops with "run gh stackx pull". Decided in #4.
 - [x] **1.11 Layers added on GitHub** (#21): status reads the stack's shape
