@@ -190,37 +190,27 @@ func (a *App) checkImport() error {
 		strings.Join(a.extraNames(), ", "), strings.Join(a.shape.unsubmittedTop, ", "))
 }
 
-// importShape brings the remote's extra layers into the local stack: after a
-// backup, `gh stack unstack --local` then `gh stack checkout <stack-number>`
-// (checkout alone refuses when shapes differ), then back to the branch you
-// were on. It never writes gh-stack's stack file and never runs gh stack sync,
-// which rebases and pushes. Unpushed local commits stay on their branches.
-// Pull calls it only once every check has passed; its backup id is the
-// pull's, and finalizePull adds the branches it moves to it.
-func (a *App) importShape() error {
-	extra := a.extraNames()
-	var backup [][2]string
-	for _, l := range a.layers {
-		if l.Extra {
-			continue
-		}
-		sha, _ := a.Git.Run("rev-parse", "-q", "--verify", "refs/heads/"+l.Name)
-		backup = append(backup, [2]string{l.Name, sha})
-	}
-	a.newBackup(backup)
+// importShape adds the remote's extra layers to the local stack:
+// `gh stack unstack --local` then `gh stack checkout <stack>` (checkout alone
+// refuses when shapes differ), then back to the branch you were on. It never
+// writes gh-stack's stack file and never runs gh stack sync, which rebases and
+// pushes. finalizePull calls it once every replay has succeeded and every
+// branch has moved, under the pull's backup; checkout keeps local commits.
+func (a *App) importShape(stack int, added []string, orig string) error {
 	a.printf("Adding the remote's layers %s to your stack (gh stack unstack --local; gh stack checkout %d). Backup: %s\n",
-		strings.Join(extra, ", "), a.shape.stack, a.backupID)
+		strings.Join(added, ", "), stack, a.backupID)
+	num := fmt.Sprint(stack)
 	if err := a.ghStack("unstack", "--local"); err != nil {
-		return die("gh stack unstack --local failed; nothing changed")
+		return die("gh stack unstack --local failed: branches have moved (backup %s), but %s isn't in your stack yet. Run gh stack unstack --local, then gh stack checkout %s",
+			a.backupID, strings.Join(added, ", "), num)
 	}
-	num := fmt.Sprint(a.shape.stack)
 	if err := a.ghStack("checkout", num); err != nil {
-		return die("gh stack checkout %s failed after gh stack unstack --local: your stack is no longer tracked locally. Run gh stack checkout %s; branches are untouched (backup %s)",
+		return die("gh stack checkout %s failed after gh stack unstack --local: your stack is no longer tracked locally. Run gh stack checkout %s; branches have moved (backup %s)",
 			num, num, a.backupID)
 	}
-	if a.current != "" {
-		if _, err := a.Git.Run("switch", "--quiet", a.current); err != nil {
-			a.warn("could not switch back to %s", a.current)
+	if orig != "" {
+		if _, err := a.Git.Run("switch", "--quiet", orig); err != nil {
+			a.warn("could not switch back to %s", orig)
 		}
 	}
 	return nil

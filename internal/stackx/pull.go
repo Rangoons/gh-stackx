@@ -12,17 +12,25 @@ type pEntry struct {
 	Name, Orig, Src, LB, L, RB, R, New, Remote string
 }
 
-// pullState is a pull in progress. Its file format is shared with the bash version.
+// pullState is a pull in progress. Its file format is shared with the bash
+// version, which knows nothing of import and added.
 type pullState struct {
 	orig     string // branch checked out when the pull began
 	bottom   string // where the first layer is replayed onto
 	conflict string // index of the entry whose replay is paused, or ""
 	entries  []pEntry
+	// The remote's stack to import once every replay has succeeded (its number,
+	// or 0), and the layers that adds.
+	importStack int
+	added       []string
 }
 
 func (a *App) saveState(ps *pullState) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "orig=%s\nbackup=%s\nbottom=%s\nconflict=%s\n", ps.orig, a.backupID, ps.bottom, ps.conflict)
+	if ps.importStack != 0 {
+		fmt.Fprintf(&b, "import=%d\nadded=%s\n", ps.importStack, strings.Join(ps.added, ","))
+	}
 	for _, e := range ps.entries {
 		fmt.Fprintf(&b, "entry=%s\n", strings.Join([]string{e.Name, e.Orig, e.Src, e.LB, e.L, e.RB, e.R, e.New, e.Remote}, "|"))
 	}
@@ -49,6 +57,10 @@ func (a *App) loadState() (*pullState, error) {
 			ps.bottom = v
 		case "conflict":
 			ps.conflict = v
+		case "import":
+			ps.importStack, _ = strconv.Atoi(v)
+		case "added":
+			ps.added = strings.Split(v, ",")
 		case "entry":
 			f := strings.SplitN(v, "|", 9)
 			for len(f) < 9 {
@@ -125,12 +137,18 @@ func (a *App) finishAbort(ps *pullState) {
 	os.Remove(a.statePath)
 }
 
+// finalizePull moves every branch in one transaction, after a backup, then
+// adds the remote's layers to the stack when the pull imports them. Nothing
+// changes before this, so an aborted pull leaves branches and stack as they were.
 func (a *App) finalizePull(ps *pullState) error {
 	var in strings.Builder
 	moved, curMoves := 0, false
 	var backup [][2]string
 	for _, e := range ps.entries {
 		if e.New == e.Orig {
+			if ps.importStack != 0 {
+				backup = append(backup, [2]string{e.Name, e.Orig}) // the import may touch it
+			}
 			continue
 		}
 		moved++
@@ -144,12 +162,10 @@ func (a *App) finalizePull(ps *pullState) error {
 			fmt.Fprintf(&in, "create refs/heads/%s %s\n", e.Name, e.New)
 		}
 	}
+	if moved > 0 || ps.importStack != 0 {
+		a.newBackup(backup)
+	}
 	if moved > 0 {
-		if a.backupID != "" {
-			a.addToBackup(backup) // this pull's backup, begun when it added the remote's layers
-		} else {
-			a.newBackup(backup)
-		}
 		if cur, _ := a.Git.Run("symbolic-ref", "-q", "--short", "HEAD"); curMoves && cur == ps.orig {
 			a.Git.Run("switch", "--quiet", "--detach")
 		}
@@ -173,6 +189,11 @@ func (a *App) finalizePull(ps *pullState) error {
 		}
 	}
 	os.Remove(a.statePath)
+	if ps.importStack != 0 {
+		if err := a.importShape(ps.importStack, ps.added, ps.orig); err != nil {
+			return err
+		}
+	}
 	if moved > 0 {
 		a.printf("Moved %d branch(es). Backup: %s (gh stackx restore %s)\n", moved, a.backupID, a.backupID)
 	} else {
@@ -232,8 +253,8 @@ func (a *App) Pull() error {
 		return err
 	}
 	// Plan and check against the remote's shape before changing anything: its
-	// extra layers stay remote-only until importShape adds them, once the pull
-	// is sure to go ahead.
+	// extra layers stay remote-only, are replayed as such, and join the stack
+	// in finalizePull, after every replay has succeeded.
 	a.loadShape()
 	if a.shape.cmp == shapeDiffers {
 		a.printShapesDiffer()
@@ -265,6 +286,18 @@ func (a *App) Pull() error {
 		}
 		return dieCode(3, "decide each layer above with --keep <branch> or --take <branch>; nothing changed")
 	}
+	// A remote copy not on its parent would be replayed from trunk, carrying lower
+	// layers' old commits into conflicts: refuse before anything changes.
+	off := false
+	for _, ly := range a.layers {
+		if ly.NotOnParent && (ly.Src == "remote" || ly.Src == "same") {
+			a.println(a.notOnParent(ly))
+			off = true
+		}
+	}
+	if off {
+		return die("a layer on the remote isn't on its parent, and replaying it from %s would carry lower layers' old commits; nothing changed", a.trunk)
+	}
 	ps := a.pullPlan()
 	if len(ps.entries) == 0 {
 		a.println("Nothing to pull.")
@@ -281,23 +314,20 @@ func (a *App) Pull() error {
 		}
 	}
 	if a.shape.cmp == shapeExtends {
-		if err := a.importShape(); err != nil {
-			return err
+		// The remote's layers join the stack only once every replay has succeeded
+		// (finalizePull), so a conflict or --abort leaves the stack as it was.
+		ps.importStack, ps.added = a.shape.stack, a.extraNames()
+		for i, e := range ps.entries {
+			if !contains(ps.added, e.Name) {
+				continue
+			}
+			if l := a.ref("refs/heads/" + e.Name); l != "" {
+				if l != e.R {
+					return die("%s exists locally but isn't in your stack, and differs from the remote's %s: rename or delete it, then pull again", e.Name, e.Name)
+				}
+				ps.entries[i].Orig = l // the remote's copy, not in the stack yet
+			}
 		}
-		// The added layers now have local branches: plan again from the stack as it is.
-		if err := a.loadStack(); err != nil {
-			return err
-		}
-		if err := a.classifyAll(); err != nil {
-			return err
-		}
-		if err := a.decideAll(); err != nil {
-			return err
-		}
-		if a.needAsk {
-			return dieCode(3, "after adding the remote's layers a layer needs --keep or --take: run gh stackx pull again")
-		}
-		ps = a.pullPlan()
 	}
 	if err := a.saveState(ps); err != nil {
 		return err

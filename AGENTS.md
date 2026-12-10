@@ -50,7 +50,7 @@ A Claude skill drives stackx (in the dotfiles, `claude/.claude/skills/gh-stackx/
 - **No terminal means no change**: `push`, `prune` and `restore` without `--yes` and without a terminal print the plan, change nothing, and exit 0.
 - **Plain output when piped**: colour and styling only on a terminal, and never when `NO_COLOR` is set.
 
-- **New in stage 1, for the skill to learn** (SKILL.md is updated by #17): push exits 4 with `out of sync: <branch> (<reason>)` lines while pull would move a branch; when the shapes differ, pull exits 1 and push exits 4 with "the remote's stack differs from yours: run gh stack sync"; push prints `Not your PR: ...` and `owner unknown: ...` lines above its confirmation; pull prints "Adding the remote's layers ..." when it adds layers added on the remote.
+- **New in stage 1, for the skill to learn** (SKILL.md is updated by #17): push exits 4 with `out of sync: <branch> (<reason>)` lines while pull would move a branch; when the shapes differ, pull exits 1 and push exits 4 with "the remote's stack differs from yours: run gh stack sync"; push prints `Not your PR: ...` and `owner unknown: ...` lines above its confirmation; pull prints "Adding the remote's layers ..." when it adds layers added on the remote, now after every replay has succeeded (#33); status prints `not on parent: <branch> doesn't contain <parent> on the remote; ask @<owner> to restack it` for a remote layer not on its parent, and pull, when it can't find that layer's base on its parent, prints the same line and exits 1 (#32).
 
 When a command, flag, exit code or output line the skill quotes changes, update `SKILL.md` in the same change.
 
@@ -61,7 +61,7 @@ When a command, flag, exit code or output line the skill quotes changes, update 
 | `refs/stackx/synced/<branch>` | GitHub's tip the last time local and GitHub agreed |
 | `refs/stackx/synced-base/<branch>` | That layer's base at the same moment |
 | `refs/stackx/backup/<id>/<branch>` | Branch tips before a move; newest 10 ids kept |
-| `<common-dir>/stackx/pull-state` | A paused pull (line format `key=value`, `entry=` fields joined by `\|`) |
+| `<common-dir>/stackx/pull-state` | A paused pull (line format `key=value`, `entry=` fields joined by `\|`). `import=<stack>` and `added=<a,b>` (Go only) mark a pull that adds the remote's layers once its replays succeed; the bash version ignores them, so don't continue such a pull with it |
 
 Users have this state from the bash version: read and write it in the same format. The sync records are what let pull tell "GitHub only restacked" from "a teammate edited", so most diverged layers resolve without asking.
 
@@ -69,17 +69,18 @@ Users have this state from the bash version: read and write it in the same forma
 
 Every change preserves these; each exists because a shared stack punishes its absence.
 
-- **Pull moves branches all or nothing.** Replays run detached; branch refs move in one `git update-ref --stdin` transaction only after every replay succeeds, after a backup. A conflict pauses with no branch moved.
+- **Pull moves branches all or nothing.** Replays run detached; branch refs move in one `git update-ref --stdin` transaction only after every replay succeeds, after a backup. A conflict pauses with no branch moved. Adding the remote's layers to the stack comes after that transaction too, so a paused or aborted pull leaves gh-stack's stack as it was.
 - **Pull never rebases onto trunk.** Taking trunk is the user's `gh stack rebase`.
 - **Push is atomic and leased per branch**: `git push --atomic` with `--force-with-lease=refs/heads/<b>:<GitHub sha just fetched>`, pushing only layers that differ from GitHub.
 - **Push refuses while out of sync (exit 4)**: when pull would move any branch (a layer behind, restacked, changed on the remote, or remote-only), push prints `out of sync: <branch> (<reason>)` per layer and stops with "the remote has changes you haven't pulled: run gh stackx pull". No flag overrides it. One rule (`outOfSyncReason`) feeds both this and status's "Next: gh stackx pull".
 - **Push blocks (exit 4)** when it would drop commits or edits GitHub has and local lacks, or when a PR's diff would grow far past its current size. `--allow` / `--allow-size` override per branch.
-- **The remote's shape**: status, pull and push read it from the stacks API (one call, `loadShape`). Unsubmitted local layers and merged layers don't count in the comparison. When it extends yours, the extra layers are remote-only; pull plans and checks with them as remote-only, and only once it is going ahead adds them with `gh stack unstack --local` + `gh stack checkout <n>` after a backup (the pull's one backup), then pulls as usual; when the shapes differ, pull and push refuse and point to `gh stack sync`. Never write gh-stack's stack file, never run `gh stack sync` (it rebases and pushes). A failed call warns and carries on with the local shape.
+- **The remote's shape**: status, pull and push read it from the stacks API (one call, `loadShape`). Unsubmitted local layers and merged layers don't count in the comparison. When it extends yours, the extra layers are remote-only; pull plans, checks and replays with them as remote-only, and only once every replay has succeeded and the branches have moved (under the pull's one backup) adds them with `gh stack unstack --local` + `gh stack checkout <n>`; when the shapes differ, pull and push refuse and point to `gh stack sync`. Never write gh-stack's stack file, never run `gh stack sync` (it rebases and pushes). A failed call warns and carries on with the local shape.
+- **Pull never replays a remote layer from trunk when it has a parent.** When the remote copy contains neither its parent's tip nor a sync candidate, the parent's earlier tips (its remote-tracking reflog and backups; not the local reflog, which starts at the branch's creation point) are tried; when none is contained, the layer is *not on parent* and pull refuses before changing anything.
 - **Branches checked out in another worktree stay put.**
 
 ## Non-obvious things
 
-- **Layer base** (`layerBase`): where a layer starts decides which commits a replay carries. The parent's tip wins when the layer contains it; otherwise the latest candidate the layer contains, from: the other side's parent tip, `synced/<parent>`, `synced-base/<branch>`, heads of merged layers in between, then trunk. Without the sync candidates, a layer whose parent was amended or left unrestacked falls back to trunk and replays every lower layer's commits into it (fixed in the bash version before the port).
+- **Layer base** (`layerBase`): where a layer starts decides which commits a replay carries. The parent's tip wins when the layer contains it; otherwise the latest candidate the layer contains, from: the other side's parent tip, `synced/<parent>`, `synced-base/<branch>`, heads of merged layers in between, then trunk. For a remote copy with a parent, `remoteBase` tries the parent's earlier tips before settling for trunk, and otherwise marks the layer not on its parent, which pull refuses. Without the sync candidates, a layer whose parent was amended or left unrestacked falls back to trunk and replays every lower layer's commits into it (fixed in the bash version before the port).
 - **Ref snapshot**: `loadRefs` snapshots refs once per classification, and `ref()` reads the snapshot, so sync records written during `classifyAll` are not seen by `decideAll` in the same run. The bash version behaves this way; keep it.
 - **range-diff sides**: side 1 is GitHub's layer, side 2 the local one, so `>` counts local-only commits and `<` GitHub-only ones.
 - **Status records sync points**: `status` writes `refs/stackx/synced/*` for in-sync layers. That write is intended; it is the cheapest moment to learn a sync point.

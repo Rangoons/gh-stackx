@@ -72,6 +72,9 @@ type Layer struct {
 	PRAuth string
 
 	Extra bool // only in the remote's shape: added on the remote, not pulled yet
+	// The remote copy has a parent but no base on it (GLOSSARY: not on parent):
+	// replaying it would start from trunk and carry lower layers' old commits.
+	NotOnParent bool
 }
 
 // App holds one run's state.
@@ -337,6 +340,34 @@ func (a *App) layerBase(tip, parent string, cands ...string) string {
 	return a.Git.MergeBase(tip, a.rt)
 }
 
+// remoteBase is where the remote copy of ly starts, and whether it is not on
+// its parent. parentCands are the parent-side candidates (layerBase's, without
+// trunk). When the copy contains none of them, nor the parent's tip, the
+// parent's earlier tips (reflogs and backups) are tried before trunk; when it
+// contains none of those either, it is not on its parent.
+func (a *App) remoteBase(ly *Layer, rp string, parentCands []string) (string, bool) {
+	base := a.layerBase(ly.R, rp, append(append([]string(nil), parentCands...), a.rt)...)
+	if ly.Par < 0 || base != "" && (base == rp || contains(parentCands, base)) {
+		return base, false
+	}
+	if b := a.Git.PickBase(ly.R, a.earlierTips(a.layers[ly.Par].Name)...); b != "" {
+		return a.Git.PickBase(ly.R, b, base), false
+	}
+	return base, true
+}
+
+// earlierTips lists where the remote's branch name has been: its
+// remote-tracking reflog, newest first, then its tips in stackx backups. Not
+// the local reflog: it starts where the branch was created, which is trunk or
+// a lower layer's tip, and would place a layer below its parent.
+func (a *App) earlierTips(name string) []string {
+	var out []string
+	if log, err := a.Git.Run("log", "-g", "--format=%H", "refs/remotes/"+a.remote+"/"+name, "--"); err == nil && log != "" {
+		out = strings.Split(log, "\n")
+	}
+	return append(out, a.backupTips(name)...)
+}
+
 func (a *App) classifyAll() error {
 	a.loadRefs()
 	a.rt = a.ref("refs/remotes/" + a.remote + "/" + a.trunk)
@@ -367,6 +398,7 @@ func (a *App) classifyAll() error {
 		ly.LB, ly.RB, ly.Cls, ly.Src, ly.Why = "", "", "", "", ""
 		ly.Mod, ly.LO, ly.RO = 0, 0, 0
 		ly.PR, ly.PRBase, ly.PRAuth = Stat{}, "", ""
+		ly.NotOnParent = false
 		if ly.Merged {
 			ly.Cls = "merged"
 			continue
@@ -389,13 +421,13 @@ func (a *App) classifyAll() error {
 			sp = a.ref("refs/stackx/synced/" + a.layers[p].Name)
 		}
 		sb := a.ref("refs/stackx/synced-base/" + n)
-		remoteCands := append(append([]string{lp, sp, sb}, mh...), a.rt)
+		parentCands := append([]string{lp, sp, sb}, mh...)
 		localCands := append(append([]string{rp, sp, sb}, mh...), ly.RecBase, a.rt, a.lt)
 
 		if ly.L != "" && ly.L == ly.R {
 			ly.Cls = "in-sync"
 			if a.fullBases || a.ref("refs/stackx/synced/"+n) != ly.R {
-				ly.RB = a.layerBase(ly.R, rp, remoteCands...)
+				ly.RB, ly.NotOnParent = a.remoteBase(ly, rp, parentCands)
 				if lp == rp {
 					ly.LB = ly.RB
 				} else {
@@ -411,7 +443,7 @@ func (a *App) classifyAll() error {
 			ly.LB = a.layerBase(ly.L, lp, localCands...)
 		}
 		if ly.R != "" {
-			ly.RB = a.layerBase(ly.R, rp, remoteCands...)
+			ly.RB, ly.NotOnParent = a.remoteBase(ly, rp, parentCands)
 		}
 		switch {
 		case ly.L == "" && ly.R == "":

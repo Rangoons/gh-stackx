@@ -49,8 +49,8 @@ func (a *App) newBackup(entries [][2]string) {
 	a.Git.RunInput(del.String(), "update-ref", "--stdin")
 }
 
-// addToBackup saves branch tips under the current backup id, so one backup
-// covers every ref a command moves. It reports whether it saved any.
+// addToBackup saves branch tips under the current backup id. It reports
+// whether it saved any.
 func (a *App) addToBackup(entries [][2]string) bool {
 	var in strings.Builder
 	for _, e := range entries {
@@ -63,6 +63,20 @@ func (a *App) addToBackup(entries [][2]string) bool {
 	}
 	a.Git.RunInput(in.String(), "update-ref", "--stdin")
 	return true
+}
+
+// backupTips lists branch's tips in every backup, oldest backup first.
+func (a *App) backupTips(branch string) []string {
+	out, _ := a.Git.Run("for-each-ref", "--format=%(refname) %(objectname)", "refs/stackx/backup/")
+	var tips []string
+	for _, line := range strings.Split(out, "\n") {
+		ref, sha, _ := strings.Cut(line, " ")
+		rest, _ := strings.CutPrefix(ref, "refs/stackx/backup/")
+		if _, b, ok := strings.Cut(rest, "/"); ok && b == branch {
+			tips = append(tips, sha)
+		}
+	}
+	return tips
 }
 
 // otherWorktreeBranches lists branches checked out in other worktrees: those
