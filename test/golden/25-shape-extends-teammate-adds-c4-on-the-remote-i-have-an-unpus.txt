@@ -1,0 +1,52 @@
+========== shape extends: teammate adds c4 on the remote; I have an unpushed commit on c3
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                in-sync         =                    -            -                  -                  c1
+#12      -                in-sync         =                    -            -                  -                  c2
+#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
+#14      -                remote-only     not local            take GitHub  -                  -                  c4
+
+The remote's stack has layers yours lacks: c4.
+Next: gh stackx pull
+ok: status exits 0
+ok: c4 is a remote-only row
+ok: says the remote has more layers
+ok: next is pull
+out of sync: c4 (remote-only)
+gh stackx: the remote has changes you haven't pulled: run gh stackx pull
+ok: push exits 4
+ok: push names c4 remote-only
+ok: push: gh stack not called
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                in-sync         =                    -            -                  -                  c1
+#12      -                in-sync         =                    -            -                  -                  c2
+#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
+#14      -                remote-only     not local            take GitHub  -                  -                  c4
+
+Dry run: nothing changed.
+ok: dry run exits 0
+ok: dry run: no local c4
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                in-sync         =                    -            -                  -                  c1
+#12      -                in-sync         =                    -            -                  -                  c2
+#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
+#14      -                remote-only     not local            take GitHub  -                  -                  c4
+
+Replaying c4 (remote copy, 1 commits) onto <sha>
+Adding the remote's layers c4 to your stack (gh stack unstack --local; gh stack checkout 7). Backup: <backup-id>
+Moved 1 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                in-sync         =                    -            -                  -                  c1
+#12      -                in-sync         =                    -            -                  -                  c2
+#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
+#14      -                restacked       same, rebased        keep local   -                  1f +1 -0           c4
+ok: pull exits 0
+ok: one backup for the pull
+ok: the backup holds c3 as it was, and no c4 (it didn't exist)
+ok: pull ran unstack --local then checkout 7
+ok: pull says it adds c4, with a backup
+ok: back on c3
+ok: c3 kept my unpushed commit
+ok: c4 now local, on my c3
+ok: c4 no longer remote-only after the pull

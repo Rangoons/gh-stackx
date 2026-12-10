@@ -84,7 +84,7 @@ skill. First, apply the settled vocabulary to today's output (#22), right after
 the golden tests. This stage changes output on purpose, so the bash parity check retires
 here; golden-output tests take its place (2.1).
 
-- [ ] **2.1 Golden tests** (#25). Before restyling, snapshot today's plain output of
+- [x] **2.1 Golden tests** (#25). Before restyling, snapshot today's plain output of
       each `test/run.sh` step into golden files, compared after normalising
       SHAs, ids and paths. Restyling then updates goldens in reviewed diffs.
 - [ ] **2.2 `--json`** (#24) on every command, per the contract in

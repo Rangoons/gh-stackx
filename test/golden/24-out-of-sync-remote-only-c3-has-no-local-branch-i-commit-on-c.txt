@@ -1,0 +1,7 @@
+========== out of sync, remote-only: c3 has no local branch; I commit on c2; push
+out of sync: c3 (remote-only)
+gh stackx: the remote has changes you haven't pulled: run gh stackx pull
+ok: remote-only: push exits 4
+ok: remote-only: refusal line
+ok: remote-only: names c3 (remote-only)
+ok: remote-only: nothing pushed

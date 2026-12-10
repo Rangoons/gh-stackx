@@ -10,7 +10,7 @@ Requires git 2.38+ and `gh` with `github/gh-stack` installed.
 
 stackx began as a bash script, kept in the author's dotfiles at `claude/.claude/skills/gh-stackx/gh-stackx`. The Go port is done: same commands, flags, exit codes, output and state, checked line for line against the bash script.
 
-Work now follows `docs/SPEC.md`. Stage 1 ships the port and adds behaviour the bash script lacks: push names the PR owner when it isn't you, push refuses while out of sync, the remote's shape is checked through the stacks API (pull adds layers added on the remote), and bug 2 (#10, range-diff pairing) is fixed. Stage 2 restyles the output, so bash parity retires there and golden-output tests take its place.
+Work now follows `docs/SPEC.md`. Stage 1 ships the port and adds behaviour the bash script lacks: push names the PR owner when it isn't you, push refuses while out of sync, the remote's shape is checked through the stacks API (pull adds layers added on the remote), and bug 2 (#10, range-diff pairing) is fixed. Stage 2 restyles the output, so bash parity has retired: golden-output tests (`test/golden`) take its place.
 
 ## Build and test
 
@@ -18,8 +18,11 @@ Work now follows `docs/SPEC.md`. Stage 1 ships the port and adds behaviour the b
 go build -o gh-stackx .     # the binary test/run.sh and `gh extension install .` expect
 go vet ./...                # before tests
 go test ./...
-bash test/run.sh            # sandbox scenarios; exits 1 if a check fails
+bash test/run.sh            # sandbox scenarios; exits 1 if a check fails or output differs from test/golden
+UPDATE_GOLDEN=1 bash test/run.sh   # rewrite test/golden after an intended output change
 ```
+
+`test/run.sh` also compares the output of every step with `test/golden/NN-<step>.txt`, after normalising the sandbox path, backup ids, SHAs and git's `hint:` lines (a test clock dates the commits, so runs are repeatable; the script wraps `git` to advance it). An output change shows up as a golden diff: rewrite the goldens and commit them with the change, so the review sees the new output. Adding, removing or renaming a step renumbers the files after it.
 
 Install locally: `gh extension remove stackx; gh extension install .` (the bash version may already hold the name).
 

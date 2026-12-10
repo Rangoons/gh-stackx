@@ -1,0 +1,16 @@
+========== shape: the stacks API fails
+fatal: ambiguous argument 'origin/c4': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+warning: couldn't check the stack's shape on the remote: open <tmp>/sandbox/missing.json: no such file or directory
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                in-sync         =                    -            -                  -                  c1
+#12      -                in-sync         =                    -            -                  -                  c2
+#13      -                in-sync         =                    -            -                  -                  c3
+#14      -                missing         -                    -            -                  -                  c4
+
+Local matches GitHub.
+ok: status exits 0
+ok: warns
+ok: carries on with the local shape

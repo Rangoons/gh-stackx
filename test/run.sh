@@ -1,12 +1,76 @@
 #!/usr/bin/env bash
 # Sandbox scenarios for gh-stackx. No GitHub: stack JSON is generated or taken from real gh-stack
 # output in test/fixtures/, and PR lookups are off (or faked from a file through STACKX_PR_JSON).
+#
+# Golden output (#25): the script runs itself again with its output piped (so stackx prints its
+# plain output), then normalises that output and splits it, one file per step, into
+# test/golden/NN-<step>.txt. Any difference from the committed goldens fails the run.
+# UPDATE_GOLDEN=1 rewrites them instead; review the diff like any other change.
 set -euo pipefail
-X="$(cd "$(dirname "$0")/.." && pwd)/gh-stackx"
-FIX="$(cd "$(dirname "$0")" && pwd)/fixtures/gh-stack-view"
-ROOT=$(mktemp -d "${TMPDIR:-/tmp}/stackx-test.XXXXXX")
+HERE="$(cd "$(dirname "$0")" && pwd)"
+X="$(dirname "$HERE")/gh-stackx"
+FIX="$HERE/fixtures/gh-stack-view"
+GOLDEN="$HERE/golden"
+
+if [ -z "${STACKX_TEST_ROOT:-}" ]; then
+  tmp=${TMPDIR:-/tmp}
+  OUT=$(mktemp -d "${tmp%/}/stackx-test.XXXXXX")
+  set +e
+  STACKX_TEST_ROOT="$OUT/sandbox" bash "$0" </dev/null 2>&1 | tee "$OUT/run.log"
+  rc=${PIPESTATUS[0]}
+  set -e
+  # Normalise what differs between runs and machines: the sandbox path (also as the shell's
+  # physical path, /private/var on macOS), backup ids (time and pid), SHAs (a test clock dates the
+  # commits, so these are stable already; normalising keeps golden diffs to output changes), and
+  # git's "hint:" advice, whose wording changes between git versions.
+  real=$(cd "$OUT" && pwd -P)
+  OUT="$OUT" REAL="$real" perl -pe '
+    s/\Q$ENV{REAL}\E/<tmp>/g; s/\Q$ENV{OUT}\E/<tmp>/g;
+    s/\b\d{8}-\d{6}-\d+\b/<backup-id>/g;
+    s/\b[0-9a-f]{7,40}\b/<sha>/g;
+    $_ = "" if /^hint: /;
+  ' "$OUT/run.log" > "$OUT/run.norm"
+  mkdir "$OUT/golden"
+  # One file per step, numbered in run order and named after the step; lines before the first
+  # step go to 00-setup.txt. Blank lines are held back so a step's file doesn't end with the
+  # blank line step() prints before the next header.
+  awk -v dir="$OUT/golden" '
+    BEGIN { n = 0; f = dir "/00-setup.txt" }
+    /^========== / {
+      s = tolower(substr($0, 12)); gsub(/[^a-z0-9]+/, "-", s); gsub(/^-|-$/, "", s)
+      s = substr(s, 1, 60); sub(/-$/, "", s)
+      close(f); f = sprintf("%s/%02d-%s.txt", dir, ++n, s); blank = 0
+    }
+    /^$/ { blank++; next }
+    { for (; blank > 0; blank--) print "" > f; print > f }
+  ' "$OUT/run.norm"
+  if [ "${UPDATE_GOLDEN:-}" = 1 ]; then
+    rm -rf "$GOLDEN"; cp -R "$OUT/golden" "$GOLDEN"
+    echo "golden: rewrote $(ls "$GOLDEN" | wc -l | tr -d ' ') files in test/golden"
+  elif ! diff -ru "$GOLDEN" "$OUT/golden" > "$OUT/golden.diff"; then
+    cat "$OUT/golden.diff"
+    echo "FAIL: output differs from test/golden (above; UPDATE_GOLDEN=1 bash test/run.sh rewrites it)"
+    [ "$rc" != 0 ] || rc=1
+  else
+    echo "ok: output matches test/golden"
+  fi
+  if [ "$rc" = 0 ]; then rm -rf "$OUT"; else echo "sandbox kept: $OUT"; fi
+  exit "$rc"
+fi
+
+ROOT=$STACKX_TEST_ROOT
+mkdir -p "$ROOT"
 cd "$ROOT"
 export STACKX_NO_GH=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+# A test clock, so SHAs are the same on every run: each git call here is one second later than
+# the last, as on a real machine, so two sides rebasing the same commits still make different
+# ones. stackx's own git calls get the fixed date below.
+export GIT_AUTHOR_DATE="@1767225600 +0000" GIT_COMMITTER_DATE="@1767225600 +0000"
+echo 0 > "$ROOT/.clock"
+git() {
+  local t; t=$(( $(cat "$ROOT/.clock") + 1 )); echo $t > "$ROOT/.clock"
+  GIT_AUTHOR_DATE="@$((1767225600 + t)) +0000" GIT_COMMITTER_DATE="@$((1767225600 + t)) +0000" command git "$@"
+}
 q() { "$@" >/dev/null 2>&1; }
 step() { printf '\n========== %s\n' "$*"; }
 FAILS=0
@@ -175,6 +239,15 @@ stack_json3() { # [merged branch]; layers from $LAYERS (default c1 c2 c3), PR 1<
     echo ']}'; } > "${OUT_JSON:-$STACKX_STACK_JSON}"
 }
 rev() { git rev-parse -q --verify "refs/heads/$1" || git rev-parse "origin/$1"; }
+stacks_json() { # <stack number> <layer>...: the stacks API response for these layers
+  local n=$1 c="" b; shift
+  { printf '[{"id":1,"number":%s,"base":{"ref":"main"},"open":true,"pull_requests":[' "$n"
+    for b in "$@"; do
+      printf '%s{"number":1%s,"state":"open","draft":false,"merged_at":null,"head":{"ref":"%s","sha":"%s"}}' "$c" "${b#c}" $b "$(git rev-parse origin/$b)"
+      c=,
+    done
+    echo ']}]'; } > "$STACKX_STACKS_JSON"
+}
 
 step "teammate amends c2 and force-pushes; I have no local work; pull"
 fresh_stack amend
@@ -218,6 +291,8 @@ JSON
 git switch -q c2; echo "c2 more" >> g2; git commit -qam "c2: more"; echo "c2 again" >> g2; git commit -qam "c2: again"
 git switch -q c3; git rebase -q c2
 PRS=1 stack_json3
+# STACKX_NO_GH is cleared below so the PR hook answers; fake the stacks API too, or it calls GitHub.
+export STACKX_STACKS_JSON=$ROOT/owner-stacks.json; stacks_json 7 c1 c2 c3
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
 check "dry push exits 0" '[ $rc = 0 ]'
 check "plan: fast-forward names owner" 'echo "$out" | grep -q -- "-> adds 2 commits to @alice'"'"'s PR"'
@@ -236,6 +311,7 @@ check "query failure: push still offered" '[ $rc = 0 ] && echo "$out" | grep -q 
 check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach the remote"'
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch --yes 2>&1); rc=$?; echo "$out"
 check "push --yes exits 0" '[ $rc = 0 ] && [ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
+unset STACKX_STACKS_JSON
 
 # ---------------------------------------------------------------- out of sync
 # push refuses (exit 4) while pull would move a branch: the remote has changes you haven't pulled.
@@ -288,15 +364,6 @@ push_out; refused remote-only c3 "remote-only"
 # The remote's shape comes from the stacks API, faked through STACKX_STACKS_JSON. pull's
 # `gh stack unstack --local` / `gh stack checkout <n>` go to a stub gh that logs its calls and,
 # on checkout, does what gh-stack does: tracks the remote's layers and leaves you on the top one.
-stacks_json() { # <stack number> <layer>...: the stacks API response for these layers
-  local n=$1 c="" b; shift
-  { printf '[{"id":1,"number":%s,"base":{"ref":"main"},"open":true,"pull_requests":[' "$n"
-    for b in "$@"; do
-      printf '%s{"number":1%s,"state":"open","draft":false,"merged_at":null,"head":{"ref":"%s","sha":"%s"}}' "$c" "${b#c}" $b "$(git rev-parse origin/$b)"
-      c=,
-    done
-    echo ']}]'; } > "$STACKX_STACKS_JSON"
-}
 mkdir -p "$ROOT/stubgh"
 cat > "$ROOT/stubgh/gh" <<'STUB'
 #!/usr/bin/env bash

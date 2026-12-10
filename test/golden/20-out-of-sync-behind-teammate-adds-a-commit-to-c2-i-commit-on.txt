@@ -1,0 +1,7 @@
+========== out of sync, behind: teammate adds a commit to c2; I commit on c3; push
+out of sync: c2 (behind the remote)
+gh stackx: the remote has changes you haven't pulled: run gh stackx pull
+ok: behind: push exits 4
+ok: behind: refusal line
+ok: behind: names c2 (behind the remote)
+ok: behind: nothing pushed

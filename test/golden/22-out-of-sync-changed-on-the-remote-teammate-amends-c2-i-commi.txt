@@ -1,0 +1,7 @@
+========== out of sync, changed on the remote: teammate amends c2; I commit on c3; push
+out of sync: c2 (changed on the remote)
+gh stackx: the remote has changes you haven't pulled: run gh stackx pull
+ok: changed on the remote: push exits 4
+ok: changed on the remote: refusal line
+ok: changed on the remote: names c2 (changed on the remote)
+ok: changed on the remote: nothing pushed

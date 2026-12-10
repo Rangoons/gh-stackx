@@ -1,0 +1,4 @@
+========== me: amend b3 and restack locally with stale b5, then push (expect out of sync, exit 4)
+out of sync: b5 (behind the remote)
+gh stackx: the remote has changes you haven't pulled: run gh stackx pull
+exit=4

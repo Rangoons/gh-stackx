@@ -1,0 +1,33 @@
+========== not on parent: teammate's new c4 on the pre-merge c3; c3's old tip is in my reflogs
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                merged          prunable             -            -                  -                  c1
+#12      me               in-sync         =                    -            1f +1 -0           -                  c2
+#13      me               in-sync         =                    -            1f +1 -0           -                  c3
+#14      alice            remote-only     not local            take GitHub  4f +4 -0           -                  c4
+
+Local main is behind origin/main by 1 commit(s): git fetch origin main:main
+The remote's stack has layers yours lacks: c4.
+Next: gh stackx pull
+Merged branches still exist locally: gh stackx prune
+ok: status exits 0
+ok: status doesn't flag c4: pull can place it on c3's old tip
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                merged          prunable             -            -                  -                  c1
+#12      me               in-sync         =                    -            1f +1 -0           -                  c2
+#13      me               in-sync         =                    -            1f +1 -0           -                  c3
+#14      alice            remote-only     not local            take GitHub  4f +4 -0           -                  c4
+
+Replaying c4 (remote copy, 1 commits) onto <sha>
+Adding the remote's layers c4 to your stack (gh stack unstack --local; gh stack checkout 7). Backup: <backup-id>
+Moved 1 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                merged          prunable             -            -                  -                  c1
+#12      me               in-sync         =                    -            1f +1 -0           -                  c2
+#13      me               in-sync         =                    -            1f +1 -0           -                  c3
+#14      alice            restacked       same, rebased        keep local   4f +4 -0           1f +1 -0           c4
+ok: pull exits 0
+ok: replays c4's one commit from c3's old tip
+ok: c4 is its one commit on c3
+ok: c4 has no old c1 commit

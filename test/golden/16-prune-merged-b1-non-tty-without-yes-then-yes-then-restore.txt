@@ -1,0 +1,17 @@
+========== prune merged b1 (non-tty without --yes, then --yes), then restore
+Merged on GitHub, still local:
+  b1
+Not a terminal, so nothing changed. Re-run with --yes to delete them.
+Merged on GitHub, still local:
+  b1
+Deleted b1
+Backup: <backup-id> (gh stackx restore <backup-id>)
+Backups (branches, id):
+   4 <backup-id>
+   1 <backup-id>
+   4 <backup-id>
+   1 <backup-id>
+Restore one with: gh stackx restore <id>
+  b1: none -> <sha>
+Restored 1 branches from <backup-id>.
+  b1

@@ -1,0 +1,17 @@
+========== teammate amends c2 and force-pushes; I have no local work; pull
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                in-sync         =                    -            -                  -                  c1
+-        -                diverged        1 edited, +0/+0      take GitHub  -                  1f +1 -0           c2
+-        -                in-sync         =                    -            -                  -                  c3
+
+Replaying c3 (remote copy, 1 commits) onto <sha>
+Moved 2 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                in-sync         =                    -            -                  -                  c1
+-        -                in-sync         =                    -            -                  -                  c2
+-        -                restacked       same, rebased        keep local   -                  1f +1 -0           c3
+ok: pull exits 0
+ok: c2 is GitHub's amended copy
+ok: c3 layer is one commit
+ok: c3 has no old c2 content

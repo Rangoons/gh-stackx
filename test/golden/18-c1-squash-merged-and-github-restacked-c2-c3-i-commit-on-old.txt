@@ -1,0 +1,27 @@
+========== c1 squash-merged and GitHub restacked c2/c3; I commit on old c2 without restacking c3; pull, then push
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             -            -                  -                  c1
+-        -                local-commits   +1 local             keep local   -                  2f +3 -0           c2
+-        -                restacked       same, rebased        -            -                  1f +1 -0           c3
+
+Replaying c2 (local copy, 2 commits) onto <sha>
+Replaying c3 (remote copy, 1 commits) onto <sha>
+Moved 2 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             -            -                  -                  c1
+-        -                local-commits   +1 local             keep local   -                  1f +2 -0           c2
+-        -                restacked       same, rebased        keep local   -                  1f +1 -0           c3
+ok: pull exits 0
+ok: c3 contains new c2
+ok: c3 layer is one commit
+ok: c3 is on new main
+PR       push       PR diff now        after push         check    branch
+         rewrite    -                  1f +2 -0           ok       c2
+         rewrite    -                  1f +1 -0           ok       c3
+To <tmp>/sandbox/norestack.git
+ + <sha>...<sha> c2 -> c2 (forced update)
+ + <sha>...<sha> c3 -> c3 (forced update)
+Pushed 2 branches.
+ok: push exits 0
+ok: GitHub c3 matches local

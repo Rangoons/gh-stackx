@@ -1,0 +1,17 @@
+========== out of sync, both sides: teammate and I each amend c2; push, then pull --keep c2 and push
+out of sync: c2 (diverged)
+gh stackx: the remote has changes you haven't pulled: run gh stackx pull
+ok: both sides: push exits 4
+ok: both sides: refusal line
+ok: both sides: names c2 (diverged)
+ok: both sides: nothing pushed
+PR       push       PR diff now        after push         check    branch
+         rewrite    -                  1f +2 -0           ok       c2
+         rewrite    -                  1f +2 -0           ok       c3
+To <tmp>/sandbox/oos-amend.git
+ + <sha>...<sha> c2 -> c2 (forced update)
+ + <sha>...<sha> c3 -> c3 (forced update)
+Pushed 2 branches.
+ok: after pull --keep: push exits 0
+ok: after pull --keep: not refused
+ok: after pull --keep: c2 pushed

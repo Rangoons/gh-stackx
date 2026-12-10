@@ -1,0 +1,8 @@
+========== real gh-stack: branch in no stack (gh stack view exits 2)
+✗ current branch "loose" is not part of a stack
+gh stackx: the current branch is not in a gh stack
+ok: status exits 1
+ok: passes gh-stack's message through
+ok: says the branch is not in a stack
+
+ALL SCENARIOS RAN

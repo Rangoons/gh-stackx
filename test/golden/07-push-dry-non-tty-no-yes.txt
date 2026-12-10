@@ -1,0 +1,6 @@
+========== push dry (non-tty, no --yes)
+PR       push       PR diff now        after push         check    branch
+         rewrite    -                  2f +2 -1           ok       b3
+         rewrite    -                  1f +1 -0           ok       b4
+         rewrite    -                  1f +1 -0           ok       b5
+Not a terminal, so nothing changed. Re-run with --yes to push these 3 branches.

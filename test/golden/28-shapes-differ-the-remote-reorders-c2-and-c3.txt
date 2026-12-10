@@ -1,0 +1,28 @@
+========== shapes differ: the remote reorders c2 and c3
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                in-sync         =                    -            -                  -                  c1
+#12      -                in-sync         =                    -            -                  -                  c2
+#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
+#14      -                restacked       same, rebased        keep local   -                  1f +1 -0           c4
+
+The remote's stack differs from yours:
+  local:  c1 -> c2 -> c3 -> c4
+  remote: c1 -> c3 -> c2 -> c4
+Next: gh stack sync (gh stackx pull and push refuse while the shapes differ)
+ok: status exits 0
+ok: status shows both shapes
+ok: next is gh stack sync
+The remote's stack differs from yours:
+  local:  c1 -> c2 -> c3 -> c4
+  remote: c1 -> c3 -> c2 -> c4
+gh stackx: the remote's stack differs from yours: run gh stack sync
+ok: pull exits 1
+ok: pull points to gh stack sync
+The remote's stack differs from yours:
+  local:  c1 -> c2 -> c3 -> c4
+  remote: c1 -> c3 -> c2 -> c4
+gh stackx: the remote's stack differs from yours: run gh stack sync
+ok: push exits 4
+ok: push points to gh stack sync
+ok: nothing moved, gh stack not called
