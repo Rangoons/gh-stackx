@@ -1,0 +1,4 @@
+Merged on GitHub, still local:
+  b1
+Deleted b1
+Backup: 20261209-220711-71276 (gh stackx restore 20261209-220711-71276)

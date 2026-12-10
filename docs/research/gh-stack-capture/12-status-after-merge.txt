@@ -1,0 +1,9 @@
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#1       Rangoons         merged          prunable             -            2f +2 -0           -                  b1
+#2       Rangoons         restacked       same, rebased        -            1f +1 -0           2f +3 -0           b2
+#3       Rangoons         restacked       same, rebased        -            1f +1 -0           1f +1 -0           b3
+
+Local main is behind origin/main by 1 commit(s): git fetch origin main:main
+Next: gh stackx pull
+Merged branches still exist locally: gh stackx prune

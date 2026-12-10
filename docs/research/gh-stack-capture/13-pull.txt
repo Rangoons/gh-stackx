@@ -1,0 +1,11 @@
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#1       Rangoons         merged          prunable             -            2f +2 -0           -                  b1
+#2       Rangoons         restacked       same, rebased        -            1f +1 -0           2f +3 -0           b2
+#3       Rangoons         restacked       same, rebased        -            1f +1 -0           1f +1 -0           b3
+
+Moved 2 branch(es). Backup: 20261209-220643-70825 (gh stackx restore 20261209-220643-70825)
+
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#1       Rangoons         merged          prunable             -            2f +2 -0           -                  b1
+#2       Rangoons         in-sync         =                    -            1f +1 -0           -                  b2
+#3       Rangoons         in-sync         =                    -            1f +1 -0           -                  b3

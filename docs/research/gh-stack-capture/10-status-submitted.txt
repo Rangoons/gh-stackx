@@ -1,0 +1,7 @@
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#1       Rangoons         in-sync         =                    -            1f +1 -0           -                  b1
+#2       Rangoons         in-sync         =                    -            1f +1 -0           -                  b2
+#3       Rangoons         in-sync         =                    -            1f +1 -0           -                  b3
+
+Local matches GitHub.

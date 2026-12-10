@@ -1,0 +1,48 @@
+{
+  "trunk": "main",
+  "currentBranch": "b3",
+  "branches": [
+    {
+      "name": "b1",
+      "head": "63c6b08182d1b7c7ee0bb658ca509fa18107a96f",
+      "base": "356e5fe437aa36e1f36cacaa793788619b89f5e3",
+      "isCurrent": false,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false,
+      "pr": {
+        "number": 1,
+        "url": "https://github.com/Rangoons/gh-stackx-scratch/pull/1",
+        "state": "OPEN"
+      }
+    },
+    {
+      "name": "b2",
+      "head": "2efb897f477dfe3ed081bfca0f2c9b1af4de6a98",
+      "base": "63c6b08182d1b7c7ee0bb658ca509fa18107a96f",
+      "isCurrent": false,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false,
+      "pr": {
+        "number": 2,
+        "url": "https://github.com/Rangoons/gh-stackx-scratch/pull/2",
+        "state": "OPEN"
+      }
+    },
+    {
+      "name": "b3",
+      "head": "e71b3dd71a2c8c4e80484357c7ade927f2c606b6",
+      "base": "2efb897f477dfe3ed081bfca0f2c9b1af4de6a98",
+      "isCurrent": true,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false,
+      "pr": {
+        "number": 3,
+        "url": "https://github.com/Rangoons/gh-stackx-scratch/pull/3",
+        "state": "OPEN"
+      }
+    }
+  ]
+}
