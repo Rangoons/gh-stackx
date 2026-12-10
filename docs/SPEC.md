@@ -58,9 +58,11 @@ The Go binary replaces the bash script on the owner's machine, then for the team
       teammate's PR is never a surprise; rules decided in #4. *Done when* a
       `test/run.sh` scenario with a faked author shows the warning, and the
       skill relays it before asking for a yes. stackx side done; the skill's relay waits on 1.7.
-- [x] **1.9 Bug 2** (#10). After the conflict scenario, b3 reports "0 edited,
-      +3/+2" where 2 same and 1 or 2 changed is expected. Find whether
-      `rangeDiff` inputs or counting are wrong; fix with a test.
+- [x] **1.9 Bug 2** (#10). After the conflict scenario, b3 reported "0 edited,
+      +3/+2"; it now reports "2 edited, +1/+0" (1 same, 2 edited, 1
+      local-only). The original "2 same" expectation was wrong. Fix: run
+      range-diff with `--creation-factor=90`, since the default (60) left
+      unrelated commits unpaired and 100 paired unrelated commits.
 - [x] **1.10 Push refuses while out of sync** (#20): when pull would move any
       branch, push stops with "run gh stackx pull". Decided in #4.
 - [x] **1.11 Layers added on GitHub** (#21): status reads the stack's shape
