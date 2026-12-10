@@ -354,6 +354,14 @@ func (a *App) classifyAll() error {
 			if ly.R == "" {
 				ly.R = ly.JHead
 			}
+			// git errors on a missing object would read as "no commits": refuse instead.
+			if _, err := a.Git.Run("cat-file", "-e", ly.R+"^{commit}"); err != nil {
+				how := "git fetch " + a.remote
+				if a.Opt.NoFetch {
+					how = "run without --no-fetch"
+				}
+				return die("the remote's layer %s (%s) isn't fetched: %s", n, short(ly.R), how)
+			}
 		}
 		ly.Par = a.parentOf(i)
 		ly.LB, ly.RB, ly.Cls, ly.Src, ly.Why = "", "", "", "", ""

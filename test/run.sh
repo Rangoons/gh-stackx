@@ -336,14 +336,35 @@ shape_run pull --no-fetch --dry-run
 check "dry run exits 0" '[ $rc = 0 ] && [ ! -s "$GH_LOG" ]'
 check "dry run: no local c4" '! git rev-parse -q --verify refs/heads/c4 >/dev/null'
 mine=$(git rev-parse c3)
+ids_before=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | cut -d/ -f4 | sort -u | wc -l)
 shape_run pull --no-fetch
 check "pull exits 0" '[ $rc = 0 ]'
+added_id=$(echo "$out" | sed -nE 's/^Adding .* Backup: ([^ ]+)$/\1/p')
+moved_id=$(echo "$out" | sed -nE 's/^Moved [0-9]+ branch\(es\)\. Backup: ([^ ]+) .*/\1/p')
+ids_after=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | cut -d/ -f4 | sort -u | wc -l)
+check "one backup for the pull" '[ -n "$added_id" ] && [ "$added_id" = "$moved_id" ] && [ $((ids_after - ids_before)) = 1 ]'
+check "the backup holds c3 and c4 as they were before the move" '[ "$(git rev-parse refs/stackx/backup/$added_id/c3)" = "$mine" ] && [ "$(git rev-parse refs/stackx/backup/$added_id/c4)" = "$(git rev-parse origin/c4)" ]'
 check "pull ran unstack --local then checkout 7" '[ "$(cat "$GH_LOG")" = "$(printf "gh stack unstack --local\ngh stack checkout 7")" ]'
 check "pull says it adds c4, with a backup" 'echo "$out" | grep -qE "^Adding the remote'"'"'s layers c4 to your stack \(gh stack unstack --local; gh stack checkout 7\)\. Backup: [^ ]+$"'
 check "back on c3" '[ "$(git branch --show-current)" = c3 ]'
 check "c3 kept my unpushed commit" '[ "$(git rev-parse c3)" = "$mine" ]'
 check "c4 now local, on my c3" 'git merge-base --is-ancestor c3 c4 && [ "$(git rev-list --count c3..c4)" = 1 ]'
-check "c4 no longer remote-only" '! echo "$out" | grep -qE "remote-only .* c4$"'
+check "c4 no longer remote-only after the pull" '! echo "$out" | sed -n "/^Moved/,\$p" | grep -qE "remote-only .* c4$"'
+
+step "shape extends, and c3 diverged: pull stops for a decision before adding c4"
+unset STACKX_STACKS_JSON; LABEL=shape-ask; fresh_stack $LABEL; mate_of $LABEL
+git switch -q c3; echo mate >> g3; git commit -q --amend -am "c3 mate"; git push -q -f origin c3
+git switch -q -c c4 c3; echo c4 >> g1; git commit -qam c4; git push -q origin c4
+cd ../$LABEL; git fetch -q origin; git switch -q c3; echo mine >> g3; git commit -q --amend -am "c3 mine"
+export STACKX_STACKS_JSON=$ROOT/$LABEL-stacks.json GH_LOG=$ROOT/$LABEL-gh.log CHECKOUT_JSON=$ROOT/$LABEL-after.json
+stack_json3; stacks_json 7 c1 c2 c3 c4
+LAYERS="c1 c2 c3 c4" OUT_JSON=$CHECKOUT_JSON stack_json3
+: > "$GH_LOG"; before=$(git for-each-ref refs/heads refs/stackx/backup)
+shape_run pull --no-fetch
+check "pull exits 3" '[ $rc = 3 ]'
+check "asks about c3" 'echo "$out" | grep -q "^c3: both changed since last sync"'
+check "gh stack not called, nothing changed" '[ ! -s "$GH_LOG" ] && [ "$(git for-each-ref refs/heads refs/stackx/backup)" = "$before" ]'
+cd ../shape-ext; export STACKX_STACKS_JSON=$ROOT/shape-ext-stacks.json GH_LOG=$ROOT/shape-ext-gh.log CHECKOUT_JSON=$ROOT/shape-ext-after.json
 
 step "shapes differ: the remote reorders c2 and c3"
 LAYERS="c1 c2 c3 c4" stack_json3
@@ -373,6 +394,21 @@ shape_run pull --no-fetch
 check "remote adds c6 where my unsubmitted c5 sits: pull exits 1" '[ $rc = 1 ] && [ ! -s "$GH_LOG" ]'
 check "names both" 'echo "$out" | grep -qF "layers yours lacks (c6), above where your unsubmitted layers sit (c5)"'
 git switch -q c3
+
+step "shape extends, --no-fetch, and the new layer was never fetched"
+unset STACKX_STACKS_JSON; LABEL=shape-unfetched; fresh_stack $LABEL; mate_of $LABEL
+git switch -q -c c4 c3; echo c4 >> g1; git commit -qam c4; git push -q origin c4; c4=$(git rev-parse c4)
+cd ../$LABEL; git switch -q c3
+export STACKX_STACKS_JSON=$ROOT/$LABEL-stacks.json GH_LOG=$ROOT/$LABEL-gh.log
+stack_json3; stacks_json 7 c1 c2 c3
+sed -i.bak 's/]}]$/,{"number":14,"state":"open","draft":false,"merged_at":null,"head":{"ref":"c4","sha":"'"$c4"'"}}]}]/' "$STACKX_STACKS_JSON"
+: > "$GH_LOG"
+shape_run status --no-fetch
+check "status exits 1" '[ $rc = 1 ]'
+check "says c4 isn't fetched" 'echo "$out" | grep -qF "the remote'"'"'s layer c4 (${c4:0:10}) isn'"'"'t fetched: run without --no-fetch"'
+shape_run pull --no-fetch
+check "pull exits 1, gh stack not called" '[ $rc = 1 ] && [ ! -s "$GH_LOG" ]'
+check "pull: no local c4" '! git rev-parse -q --verify refs/heads/c4 >/dev/null'
 
 step "shape: the stacks API fails"
 LAYERS="c1 c2 c3 c4" stack_json3

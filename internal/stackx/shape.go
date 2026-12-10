@@ -180,17 +180,25 @@ func (a *App) printShapesDiffer() {
 	a.printf("  remote: %s\n", shapeLine(a.shape.names))
 }
 
+// checkImport refuses a pull when the remote's shape extends yours above
+// unsubmitted local layers: adding the remote's layers would drop them.
+func (a *App) checkImport() error {
+	if a.shape.cmp != shapeExtends || len(a.shape.unsubmittedTop) == 0 {
+		return nil
+	}
+	return die("the remote's stack has layers yours lacks (%s), above where your unsubmitted layers sit (%s); adding them would drop those from your stack: remove them from it first, or use gh stack sync",
+		strings.Join(a.extraNames(), ", "), strings.Join(a.shape.unsubmittedTop, ", "))
+}
+
 // importShape brings the remote's extra layers into the local stack: after a
 // backup, `gh stack unstack --local` then `gh stack checkout <stack-number>`
 // (checkout alone refuses when shapes differ), then back to the branch you
 // were on. It never writes gh-stack's stack file and never runs gh stack sync,
 // which rebases and pushes. Unpushed local commits stay on their branches.
+// Pull calls it only once every check has passed; its backup id is the
+// pull's, and finalizePull adds the branches it moves to it.
 func (a *App) importShape() error {
 	extra := a.extraNames()
-	if len(a.shape.unsubmittedTop) > 0 {
-		return die("the remote's stack has layers yours lacks (%s), above where your unsubmitted layers sit (%s); adding them would drop those from your stack: remove them from it first, or use gh stack sync",
-			strings.Join(extra, ", "), strings.Join(a.shape.unsubmittedTop, ", "))
-	}
 	var backup [][2]string
 	for _, l := range a.layers {
 		if l.Extra {
