@@ -229,10 +229,10 @@ func (a *App) Pull() error {
 	}
 	a.loadShape()
 	switch {
-	case a.shape == shapeDiffers:
+	case a.shape.cmp == shapeDiffers:
 		a.printShapesDiffer()
 		return die(shapesDifferMsg)
-	case a.shape == shapeExtends && !a.Opt.DryRun:
+	case a.shape.cmp == shapeExtends && !a.Opt.DryRun:
 		if err := a.importShape(); err != nil {
 			return err
 		}

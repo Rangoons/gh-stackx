@@ -48,7 +48,7 @@ func (a *App) Push() error {
 		return err
 	}
 	a.loadShape()
-	if a.shape == shapeDiffers {
+	if a.shape.cmp == shapeDiffers {
 		a.printShapesDiffer()
 		return dieCode(4, shapesDifferMsg)
 	}

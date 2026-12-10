@@ -131,14 +131,14 @@ func (a *App) Status() error {
 			}
 		}
 	}
-	switch a.shape {
+	switch a.shape.cmp {
 	case shapeExtends:
 		a.printf("The remote's stack has layers yours lacks: %s.\n", strings.Join(a.extraNames(), ", "))
 	case shapeDiffers:
 		a.printShapesDiffer()
 	}
 	switch {
-	case a.shape == shapeDiffers:
+	case a.shape.cmp == shapeDiffers:
 		a.println("Next: gh stack sync (gh stackx pull and push refuse while the shapes differ)")
 	case pullNeeded:
 		a.println("Next: gh stackx pull")

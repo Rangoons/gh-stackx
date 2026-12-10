@@ -1,10 +1,7 @@
 package stackx
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 )
@@ -16,6 +13,14 @@ const (
 	shapeExtends = "extends" // the remote's shape is yours with more layers on top
 	shapeDiffers = "differs" // removed, reordered, or both sides added
 )
+
+// remoteShape is the stack's shape on the remote, as loadShape found it.
+type remoteShape struct {
+	cmp            string   // vs yours: shapeEqual, shapeExtends, shapeDiffers or shapeUnknown
+	stack          int      // the stack's number on the remote
+	names          []string // the remote's layers, bottom first
+	unsubmittedTop []string // unsubmitted local layers above where the remote's extra layers go
+}
 
 const shapesDifferMsg = "the remote's stack differs from yours: run gh stack sync"
 
@@ -61,9 +66,9 @@ type remoteStack struct {
 // (remote-only) layers, so status, push and a dry-run pull see them. A failed
 // call is a warning: stackx carries on with the local shape.
 func (a *App) loadShape() {
-	a.shape, a.stackNum, a.remoteNames = shapeUnknown, 0, nil
-	hook := os.Getenv("STACKX_STACKS_JSON")
-	if hook == "" && os.Getenv("STACKX_NO_GH") == "1" {
+	a.shape = remoteShape{}
+	hook := "STACKX_STACKS_JSON"
+	if ghSkipped(hook) {
 		return
 	}
 	pr := ""
@@ -76,44 +81,23 @@ func (a *App) loadShape() {
 	if pr == "" {
 		return // nothing submitted: the remote has no stack to compare with
 	}
-	var out []byte
-	if hook != "" {
-		b, err := os.ReadFile(hook)
-		if err != nil {
-			a.warn("couldn't check the stack's shape on the remote: %v", err)
-			return
-		}
-		out = b
-	} else {
-		url, _ := a.Git.Run("remote", "get-url", a.remote)
-		owner, repo := repoFromURL(url)
-		cmd := exec.Command("gh", "api", fmt.Sprintf("repos/%s/%s/stacks?pull_request=%s", owner, repo, pr))
-		cmd.Dir = a.Git.Dir
-		var outb, errb bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &outb, &errb
-		if err := cmd.Run(); err != nil {
-			first, _, _ := strings.Cut(errb.String(), "\n")
-			a.warn("couldn't check the stack's shape on the remote: %s", first)
-			return
-		}
-		out = outb.Bytes()
-	}
 	var stacks []remoteStack
-	if err := json.Unmarshal(out, &stacks); err != nil {
-		a.warn("couldn't check the stack's shape on the remote: %v", err)
+	if !a.ghAPI(hook, "couldn't check the stack's shape on the remote", func(owner, repo string) []string {
+		return []string{fmt.Sprintf("repos/%s/%s/stacks?pull_request=%s", owner, repo, pr)}
+	}, &stacks) {
 		return
 	}
 	if len(stacks) == 0 || len(stacks[0].PullRequests) == 0 {
 		return // the PR isn't in a stack on the remote
 	}
 	rs := stacks[0]
-	a.stackNum = rs.Number
+	a.shape.stack = rs.Number
 	for _, p := range rs.PullRequests {
-		a.remoteNames = append(a.remoteNames, p.Head.Ref)
+		a.shape.names = append(a.shape.names, p.Head.Ref)
 	}
 	var extra []string
-	a.shape, extra = compareShape(a.layers, a.remoteNames)
-	if a.shape != shapeExtends {
+	a.shape.cmp, extra = compareShape(a.layers, a.shape.names)
+	if a.shape.cmp != shapeExtends {
 		return
 	}
 	// Extra layers go above the last submitted layer, below unsubmitted local ones.
@@ -121,9 +105,9 @@ func (a *App) loadShape() {
 	for at > 0 && a.layers[at-1].PRNum == "" {
 		at--
 	}
-	a.unsubmittedTop = nil
+	a.shape.unsubmittedTop = nil
 	for _, l := range a.layers[at:] {
-		a.unsubmittedTop = append(a.unsubmittedTop, l.Name)
+		a.shape.unsubmittedTop = append(a.shape.unsubmittedTop, l.Name)
 	}
 	var add []*Layer
 	for _, p := range rs.PullRequests[len(rs.PullRequests)-len(extra):] {
@@ -162,7 +146,7 @@ func (a *App) localNames() []string {
 func (a *App) printShapesDiffer() {
 	a.println("The remote's stack differs from yours:")
 	a.printf("  local:  %s\n", shapeLine(a.localNames()))
-	a.printf("  remote: %s\n", shapeLine(a.remoteNames))
+	a.printf("  remote: %s\n", shapeLine(a.shape.names))
 }
 
 // importShape brings the remote's extra layers into the local stack: after a
@@ -172,9 +156,9 @@ func (a *App) printShapesDiffer() {
 // which rebases and pushes. Unpushed local commits stay on their branches.
 func (a *App) importShape() error {
 	extra := a.extraNames()
-	if len(a.unsubmittedTop) > 0 {
+	if len(a.shape.unsubmittedTop) > 0 {
 		return die("the remote's stack has layers yours lacks (%s), above where your unsubmitted layers sit (%s); adding them would drop those from your stack: remove them from it first, or use gh stack sync",
-			strings.Join(extra, ", "), strings.Join(a.unsubmittedTop, ", "))
+			strings.Join(extra, ", "), strings.Join(a.shape.unsubmittedTop, ", "))
 	}
 	var backup [][2]string
 	for _, l := range a.layers {
@@ -186,11 +170,11 @@ func (a *App) importShape() error {
 	}
 	a.newBackup(backup)
 	a.printf("Adding the remote's layers %s to your stack (gh stack unstack --local; gh stack checkout %d). Backup: %s\n",
-		strings.Join(extra, ", "), a.stackNum, a.backupID)
+		strings.Join(extra, ", "), a.shape.stack, a.backupID)
 	if err := a.ghStack("unstack", "--local"); err != nil {
 		return die("gh stack unstack --local failed; nothing changed")
 	}
-	num := fmt.Sprint(a.stackNum)
+	num := fmt.Sprint(a.shape.stack)
 	if err := a.ghStack("checkout", num); err != nil {
 		return die("gh stack checkout %s failed after gh stack unstack --local: your stack is no longer tracked locally. Run gh stack checkout %s; branches are untouched (backup %s)",
 			num, num, a.backupID)

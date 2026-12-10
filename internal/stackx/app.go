@@ -98,10 +98,8 @@ type App struct {
 	viewer    string // login gh is signed in as, from the PR query
 	prsFailed bool   // the PR query failed, so owners are unknown
 
-	shape          string   // the remote's shape vs yours: shapeEqual, shapeExtends, shapeDiffers or unknown
-	stackNum       int      // the stack's number on the remote
-	remoteNames    []string // the remote's layers, bottom first
-	unsubmittedTop []string // unsubmitted local layers above where the remote's extra layers go
+	prsLoaded bool // the PR query answered, so a PR missing from it has an unknown owner
+	shape     remoteShape
 }
 
 // New prepares an App for the repository at dir.
