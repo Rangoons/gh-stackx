@@ -93,6 +93,8 @@ type App struct {
 	fullBases bool
 	needAsk   bool
 	backupID  string
+	viewer    string // login gh is signed in as, from the PR query
+	prsFailed bool   // the PR query failed, so owners are unknown
 }
 
 // New prepares an App for the repository at dir.

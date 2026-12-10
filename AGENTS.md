@@ -27,10 +27,11 @@ bash test/run.sh            # sandbox scenarios; exits 1 if a check fails
 
 Install locally: `gh extension remove stackx; gh extension install .` (the bash version may already hold the name).
 
-`test/run.sh` builds throwaway repos with a bare "GitHub" remote and fakes gh through two env hooks, which tests may use and production code must keep honouring:
+`test/run.sh` builds throwaway repos with a bare "GitHub" remote and fakes gh through three env hooks, which tests may use and production code must keep honouring:
 
 - `STACKX_STACK_JSON=<file>`: read this instead of `gh stack view --json`.
 - `STACKX_NO_GH=1`: skip the GitHub PR query.
+- `STACKX_PR_JSON=<file>`: read this as the PR query's response (`{"data":{"viewer":{"login":...},"repository":{"p<N>":{additions deletions changedFiles baseRefName author{login}}}}}`) instead of calling `gh api graphql`; takes precedence over `STACKX_NO_GH`. A missing file acts as a failed query.
 
 New behaviour gets a scenario in `test/run.sh` with `check` assertions, plus Go unit tests for pure logic (range-diff and shortstat parsing, base selection). Tests use real git in `t.TempDir()` repos, not mocks: the logic under test is git's answer.
 
