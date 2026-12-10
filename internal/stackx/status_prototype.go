@@ -180,7 +180,10 @@ func (r pRow) next() string {
 }
 
 func (r pRow) owner() string {
-	if r.Owner == "" || r.Mine {
+	if r.Mine {
+		return cDim.Render("@me")
+	}
+	if r.Owner == "" {
 		return ""
 	}
 	return cMagenta.Render("@" + r.Owner)
