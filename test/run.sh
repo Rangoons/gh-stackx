@@ -8,7 +8,7 @@ export STACKX_NO_GH=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMI
 q() { "$@" >/dev/null 2>&1; }
 step() { printf '\n========== %s\n' "$*"; }
 
-git init -q --bare remote.git
+git init -q --bare -b main remote.git
 git clone -q remote.git me 2>/dev/null
 cd me
 git switch -q -c main
@@ -148,7 +148,7 @@ check() { if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; FAILS=$((FAILS
 # Three layers c1 <- c2 <- c3 on main in $ROOT/$1, pushed, synced. Leaves cwd in $ROOT/$1.
 fresh_stack() {
   cd "$ROOT"; rm -rf "$1" "$1.git" "$1-mate"
-  git init -q --bare "$1.git"; git clone -q "$1.git" "$1" 2>/dev/null; cd "$1"; git switch -q -c main
+  git init -q --bare -b main "$1.git"; git clone -q "$1.git" "$1" 2>/dev/null; cd "$1"; git switch -q -c main
   for f in g1 g2 g3; do printf 'a\nb\nc\n' > $f; done; git add .; git commit -qm init; git push -q origin main
   git switch -q -c c1; echo c1 >> g1; git commit -qam c1
   git switch -q -c c2; echo "c2 v1" >> g2; git commit -qam c2
