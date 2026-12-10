@@ -6,15 +6,11 @@ stackx reads `gh stack view --json` and owns only its own state (below). gh-stac
 
 Requires git 2.38+ and `gh` with `github/gh-stack` installed.
 
-## Status: Go port in progress
+## Status
 
-stackx began as a bash script, kept in the author's dotfiles at `claude/.claude/skills/gh-stackx/gh-stackx`. The port proceeds in stages, each checked before the next:
+stackx began as a bash script, kept in the author's dotfiles at `claude/.claude/skills/gh-stackx/gh-stackx`. The Go port is done: same commands, flags, exit codes, output and state, checked line for line against the bash script.
 
-1. **Port**: identical commands, flags, exit codes, output and state. `test/run.sh` is the acceptance test; the port is done when it passes against the Go binary and its output matches the bash script's, once SHAs, backup ids and temp paths are normalised.
-2. **Look**: Lip Gloss output, and `status --json` for the skill to read.
-3. **Speed**: run `git fetch`, `gh stack view` and the PR query concurrently; cache range-diff and diffstat results by SHA.
-
-Keep stage 1 a faithful port: behaviour changes wait for their own stage, so a failing test always means a porting bug.
+Work now follows `docs/SPEC.md`. Stage 1 ships the port and adds behaviour the bash script lacks: push names the PR owner when it isn't you, push refuses while out of sync, the remote's shape is checked through the stacks API (pull adds layers added on the remote), and bug 2 (#10, range-diff pairing) is fixed. Stage 2 restyles the output, so bash parity retires there and golden-output tests take its place.
 
 ## Build and test
 
@@ -54,6 +50,8 @@ A Claude skill drives stackx (in the dotfiles, `claude/.claude/skills/gh-stackx/
 - **No terminal means no change**: `push`, `prune` and `restore` without `--yes` and without a terminal print the plan, change nothing, and exit 0.
 - **Plain output when piped**: colour and styling only on a terminal, and never when `NO_COLOR` is set.
 
+- **New in stage 1, for the skill to learn** (SKILL.md is updated by #17): push exits 4 with `out of sync: <branch> (<reason>)` lines while pull would move a branch; when the shapes differ, pull exits 1 and push exits 4 with "the remote's stack differs from yours: run gh stack sync"; push prints `Not your PR: ...` and `owner unknown: ...` lines above its confirmation; pull prints "Adding the remote's layers ..." when it adds layers added on the remote.
+
 When a command, flag, exit code or output line the skill quotes changes, update `SKILL.md` in the same change.
 
 ## State (all local)
@@ -76,7 +74,7 @@ Every change preserves these; each exists because a shared stack punishes its ab
 - **Push is atomic and leased per branch**: `git push --atomic` with `--force-with-lease=refs/heads/<b>:<GitHub sha just fetched>`, pushing only layers that differ from GitHub.
 - **Push refuses while out of sync (exit 4)**: when pull would move any branch (a layer behind, restacked, changed on the remote, or remote-only), push prints `out of sync: <branch> (<reason>)` per layer and stops with "the remote has changes you haven't pulled: run gh stackx pull". No flag overrides it. One rule (`outOfSyncReason`) feeds both this and status's "Next: gh stackx pull".
 - **Push blocks (exit 4)** when it would drop commits or edits GitHub has and local lacks, or when a PR's diff would grow far past its current size. `--allow` / `--allow-size` override per branch.
-- **The remote's shape**: status, pull and push read it from the stacks API (one call, `loadShape`). When it extends yours, the extra layers are remote-only and pull adds them with `gh stack unstack --local` + `gh stack checkout <n>` after a backup, then pulls as usual; when the shapes differ, pull and push refuse and point to `gh stack sync`. Never write gh-stack's stack file, never run `gh stack sync` (it rebases and pushes). A failed call warns and carries on with the local shape.
+- **The remote's shape**: status, pull and push read it from the stacks API (one call, `loadShape`). Unsubmitted local layers and merged layers don't count in the comparison. When it extends yours, the extra layers are remote-only; pull plans and checks with them as remote-only, and only once it is going ahead adds them with `gh stack unstack --local` + `gh stack checkout <n>` after a backup (the pull's one backup), then pulls as usual; when the shapes differ, pull and push refuse and point to `gh stack sync`. Never write gh-stack's stack file, never run `gh stack sync` (it rebases and pushes). A failed call warns and carries on with the local shape.
 - **Branches checked out in another worktree stay put.**
 
 ## Non-obvious things
