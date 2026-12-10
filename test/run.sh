@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Sandbox scenarios for gh-stackx. No GitHub: stack JSON is generated, PR lookups are off.
+# Sandbox scenarios for gh-stackx. No GitHub: stack JSON is generated or taken from real gh-stack
+# output in test/fixtures/, and PR lookups are off.
 set -euo pipefail
 X="$(cd "$(dirname "$0")/.." && pwd)/gh-stackx"
+FIX="$(cd "$(dirname "$0")" && pwd)/fixtures/gh-stack-view"
 ROOT=$(mktemp -d "${TMPDIR:-/tmp}/stackx-test.XXXXXX")
 cd "$ROOT"
 export STACKX_NO_GH=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
@@ -202,6 +204,57 @@ stack_json3 c1
 set +e; $X push --no-fetch --yes; rc=$?; set -e
 check "push exits 0" '[ $rc = 0 ]'
 check "GitHub c3 matches local" '[ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
+
+# ---------------------------------------------------------------- real gh-stack output
+# test/fixtures/gh-stack-view/ holds sanitised `gh stack view --json` output from gh-stack
+# v0.3.0 (stack b1 <- b2 <- b3 on main), in $FIX. fixture_json swaps its SHAs for this sandbox's.
+fixture_json() { # <fixture name>
+  sed -e "s/356e5fe437aa36e1f36cacaa793788619b89f5e3/$(git rev-parse main)/g" \
+      -e "s/bd9fc5852806c759caf685b37fa8c4636a108afc/$(git rev-parse b1)/g" \
+      -e "s/118e84d7adce56ff4f9065cfd7d5728fd469b6f9/$(git rev-parse b2)/g" \
+      -e "s/8211910e1405e47b7e774ee054a2566aee5fd750/$(git rev-parse b3)/g" \
+      "$FIX/$1.json" > "$STACKX_STACK_JSON"
+}
+row() { grep -E " $1\$" "$ROOT/real.out"; }
+
+step "real fixture: stack built locally, never pushed (no head, no pr)"
+cd "$ROOT"; rm -rf real real.git
+git init -q --bare real.git; git clone -q real.git real 2>/dev/null; cd real; git switch -q -c main
+echo a > r; git add r; git commit -qm init; git push -q origin main
+for b in b1 b2 b3; do git switch -q -c $b; echo $b >> r; git commit -qam $b; done
+export STACKX_STACK_JSON=$ROOT/real.json
+fixture_json local
+set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
+check "status exits 0" '[ $rc = 0 ]'
+check "b1 is new, no PR" 'row b1 | grep -qE "^- +- +new +not on GitHub"'
+check "b3 is new, no PR" 'row b3 | grep -qE "^- +- +new"'
+
+step "real fixture: submitted, three PRs"
+git push -q origin b1 b2 b3; git fetch -q origin
+fixture_json submitted
+set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
+check "status exits 0" '[ $rc = 0 ]'
+check "b1 shows PR #1, in sync" 'row b1 | grep -qE "^#1 +- +in-sync +="'
+check "b2 shows PR #2" 'row b2 | grep -qE "^#2 "'
+check "b3 shows PR #3" 'row b3 | grep -qE "^#3 "'
+
+step "real fixture: b1 merged on GitHub (isMerged true before any sync)"
+fixture_json after-merge
+set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
+check "status exits 0" '[ $rc = 0 ]'
+check "b1 is merged and prunable" 'row b1 | grep -qE "^#1 +- +merged +prunable"'
+
+step "real gh-stack: branch in no stack (gh stack view exits 2)"
+mkdir -p "$ROOT/fakebin"
+{ echo '#!/usr/bin/env bash'
+  echo "cat '$FIX/not-in-stack.err' >&2; exit 2"; } > "$ROOT/fakebin/gh"
+chmod +x "$ROOT/fakebin/gh"
+git switch -q -c loose main
+set +e; out=$(env -u STACKX_STACK_JSON PATH="$ROOT/fakebin:$PATH" $X status --no-fetch 2>&1); rc=$?; set -e
+echo "$out"
+check "status exits 1" '[ $rc = 1 ]'
+check "passes gh-stack's message through" 'grep -q "is not part of a stack" <<<"$out"'
+check "says the branch is not in a stack" 'grep -q "not in a gh stack" <<<"$out"'
 
 echo
 if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi
