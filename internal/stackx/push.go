@@ -50,6 +50,15 @@ func (a *App) Push() error {
 	if err := a.classifyAll(); err != nil {
 		return err
 	}
+	if err := a.decideAll(); err != nil {
+		return err
+	}
+	if oos := a.outOfSync(); len(oos) > 0 {
+		for _, o := range oos {
+			a.printf("out of sync: %s\n", o)
+		}
+		return dieCode(4, outOfSyncMsg)
+	}
 	a.loadPRs()
 
 	var leases, refspecs, owners []string

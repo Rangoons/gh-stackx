@@ -86,11 +86,7 @@ func (a *App) Status() error {
 
 	pullNeeded, pushNeeded, prunable := false, false, false
 	for _, ly := range a.layers {
-		switch ly.Src {
-		case "remote", "ask":
-			pullNeeded = true
-		}
-		if ly.Src == "same" && ly.Cls == "restacked" {
+		if outOfSyncReason(ly) != "" {
 			pullNeeded = true
 		}
 		if ly.Src == "local" && ly.L != ly.R {

@@ -102,7 +102,7 @@ step "teammate adds commit to b5 and pushes"
 cd "$ROOT/mate"; git fetch -q origin; git switch -q -C b5 origin/b5
 echo "mate b5 extra" >> f5; git commit -qam "b5: teammate commit"; git push -q origin b5
 cd "$ROOT/me"
-step "me: amend b3 and restack locally with stale b5, then push (expect BLOCK, exit 4)"
+step "me: amend b3 and restack locally with stale b5, then push (expect out of sync, exit 4)"
 git switch -q b3; echo "b3 more" >> f3; git commit -qam "b3: more local work"
 git switch -q b5; git rebase -q --update-refs --onto b3 b3@{1} b5 2>/dev/null || true
 git switch -q b3
@@ -232,6 +232,53 @@ check "query failure: push still offered" '[ $rc = 0 ] && echo "$out" | grep -q 
 check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach GitHub"'
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch --yes 2>&1); rc=$?; echo "$out"
 check "push --yes exits 0" '[ $rc = 0 ] && [ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
+
+# ---------------------------------------------------------------- out of sync
+# push refuses (exit 4) while pull would move a branch: the remote has changes you haven't pulled.
+REFUSAL="gh stackx: the remote has changes you haven't pulled: run gh stackx pull"
+# Clone $1 as a teammate in $1-mate with every layer checked out locally; cwd stays there.
+mate_of() { cd "$ROOT"; rm -rf "$1-mate"; git clone -q "$1.git" "$1-mate" 2>/dev/null; cd "$1-mate"; for b in c1 c2 c3; do q git branch $b origin/$b; done; }
+refused() { # <label> <branch> <reason>
+  check "$1: push exits 4" '[ $rc = 4 ]'
+  check "$1: refusal line" 'echo "$out" | grep -qxF "$REFUSAL"'
+  want="out of sync: $2 ($3)"
+  check "$1: names $2 ($3)" 'echo "$out" | grep -qxF "$want"'
+  check "$1: nothing pushed" '[ "$(git rev-parse origin/c3)" = "$(git ls-remote ../$LABEL.git refs/heads/c3 | cut -f1)" ]'
+}
+push_out() { set +e; out=$($X push --no-fetch --yes 2>&1); rc=$?; set -e; echo "$out"; }
+
+step "out of sync, behind: teammate adds a commit to c2; I commit on c3; push"
+LABEL=oos-behind; fresh_stack $LABEL; mate_of $LABEL
+git switch -q c2; echo mate >> g2; git commit -qam "c2: mate"; git push -q origin c2
+cd ../$LABEL; git fetch -q origin; git switch -q c3; echo mine >> g3; git commit -qam "c3: mine"; stack_json3
+push_out; refused behind c2 "behind the remote"
+
+step "out of sync, restacked: teammate rebases the stack onto a newer main; I commit on c3; push"
+LABEL=oos-restack; fresh_stack $LABEL; mate_of $LABEL
+git switch -q main; echo trunk >> g3.main; git add g3.main; git commit -qm "main: more"; git push -q origin main
+git rebase -q main c1 2>/dev/null; git rebase -q c1 c2 2>/dev/null; git rebase -q c2 c3 2>/dev/null; git push -q -f origin c1 c2 c3
+cd ../$LABEL; git fetch -q origin; git switch -q c3; echo mine >> g3; git commit -qam "c3: mine"; stack_json3
+push_out; refused restacked c1 "restacked on the remote"
+
+step "out of sync, changed on the remote: teammate amends c2; I commit on c3; push"
+LABEL=oos-amend; fresh_stack $LABEL; mate_of $LABEL
+git switch -q c2; echo amended >> g2; git commit -q --amend -am "c2 amended"; git push -q -f origin c2
+cd ../$LABEL; git fetch -q origin; git switch -q c3; echo mine >> g3; git commit -qam "c3: mine"; stack_json3
+push_out; refused "changed on the remote" c2 "changed on the remote"
+
+step "out of sync, both sides: teammate and I each amend c2; push, then pull --keep c2 and push"
+git switch -q c2; echo "my amend" >> g2; git commit -q --amend -am "c2 my amend"; git rebase -q --onto c2 c2@{1} c3; git switch -q c3; stack_json3
+push_out; refused "both sides" c2 "changed on both sides"
+q $X pull --no-fetch --keep c2; stack_json3
+push_out
+check "after pull --keep: push exits 0" '[ $rc = 0 ]'
+check "after pull --keep: not refused" '! echo "$out" | grep -q "out of sync"'
+check "after pull --keep: c2 pushed" '[ "$(git rev-parse c2)" = "$(git ls-remote ../$LABEL.git refs/heads/c2 | cut -f1)" ]'
+
+step "out of sync, remote-only: c3 has no local branch; I commit on c2; push"
+LABEL=oos-remote-only; fresh_stack $LABEL
+git switch -q c2; git branch -q -D c3; echo mine >> g2; git commit -qam "c2: mine"
+push_out; refused remote-only c3 "remote-only"
 
 # ---------------------------------------------------------------- real gh-stack output
 # test/fixtures/gh-stack-view/ holds sanitised `gh stack view --json` output from gh-stack

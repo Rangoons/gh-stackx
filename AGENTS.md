@@ -71,6 +71,7 @@ Every change preserves these; each exists because a shared stack punishes its ab
 - **Pull moves branches all or nothing.** Replays run detached; branch refs move in one `git update-ref --stdin` transaction only after every replay succeeds, after a backup. A conflict pauses with no branch moved.
 - **Pull never rebases onto trunk.** Taking trunk is the user's `gh stack rebase`.
 - **Push is atomic and leased per branch**: `git push --atomic` with `--force-with-lease=refs/heads/<b>:<GitHub sha just fetched>`, pushing only layers that differ from GitHub.
+- **Push refuses while out of sync (exit 4)**: when pull would move any branch (a layer behind, restacked, changed on the remote, or remote-only), push prints `out of sync: <branch> (<reason>)` per layer and stops with "the remote has changes you haven't pulled: run gh stackx pull". No flag overrides it. One rule (`outOfSyncReason`) feeds both this and status's "Next: gh stackx pull".
 - **Push blocks (exit 4)** when it would drop commits or edits GitHub has and local lacks, or when a PR's diff would grow far past its current size. `--allow` / `--allow-size` override per branch.
 - **Branches checked out in another worktree stay put.**
 

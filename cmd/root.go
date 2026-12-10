@@ -72,9 +72,11 @@ pull     Make local match GitHub but keep layers that hold your own unpushed
          work are replayed on top. Branch refs only move once every replay has
          succeeded. Backs up first. Never pushes.
 push     Push only the layers that changed, each with an explicit lease, all or
-         nothing. Refuses when a push would drop commits or edits that GitHub has
-         and you don't (--allow <branch> overrides), or when a PR's diff would
-         grow far past its current size (--allow-size <branch> overrides).
+         nothing. Refuses while the remote has changes you haven't pulled (any
+         layer pull would move; run pull first). Refuses when a push would drop
+         commits or edits that GitHub has and you don't (--allow <branch>
+         overrides), or when a PR's diff would grow far past its current size
+         (--allow-size <branch> overrides).
 prune    Delete local branches of merged PRs, like ` + "`gh stack sync --prune`" + `
          without the sync. Backs up first.
 restore  List backups, or reset branches to one.
