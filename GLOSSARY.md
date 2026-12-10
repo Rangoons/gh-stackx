@@ -49,3 +49,5 @@ Each layer is in exactly one state.
 **Last sync**: for each layer, the last moment local and remote matched: the commit and the base it sat on. Diverged layers are judged against it: which side changed since then. _Avoid_: sync point, sync record.
 
 **Backup**: a saved copy of every branch, taken before `pull` or `prune` moves anything. The newest 10 are kept; `restore <id>` brings one back.
+
+**Block**: push refusing a layer, for one of four reasons: **out of sync** (pull first), **drops remote commits** (the push would lose commits only the remote has), **parent not pushed** (the layer would sit on a parent the remote doesn't have), **diff too large** (the PR's diff would balloon, usually a replay gone wrong). Each but out of sync has an override flag.

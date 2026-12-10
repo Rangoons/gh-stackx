@@ -70,15 +70,13 @@ here; golden-output tests take its place (2.1).
 - [ ] **2.1 Golden tests.** Before restyling, snapshot today's plain output of
       each `test/run.sh` step into golden files, compared after normalising
       SHAs, ids and paths. Restyling then updates goldens in reviewed diffs.
-- [ ] **2.2 `status --json`.** One JSON object: `trunk`, `remote`, `next`
-      (`pull`, `push`, `decide`, `none`), `trunkBehind`, `prunable`, and
-      `layers[]` with `name`, `pr`, `author`, `state`, `localOnly`,
-      `githubOnly`, `edited`, `pull` (`keep-local`, `take-github`, `decide`,
-      `none`), `why`, `prDiff` and `ifPushed` (each `{files, additions,
-      deletions}` or null), plus `rangeDiff` for layers to decide. Same for
-      `pull --dry-run --json` and `push --json` (the plan, nothing pushed).
-      *Done when* the fields are documented in `docs/json.md`, covered by
-      golden tests, and `SKILL.md` reads JSON instead of the table.
+- [ ] **2.2 `--json`** on every command, per the contract in
+      [`docs/json.md`](json.md) (decided in #7): one shared report (verdict,
+      next, shape, layers bottom-first with both sides' heads and bases),
+      command sections for pull, push and prune, and restore as the exception.
+      *Done when* the output matches `docs/json.md` (drop its "planned"
+      banner), golden tests cover it, and `SKILL.md` reads JSON instead of the
+      table.
 - [ ] **2.3 Theme.** One `internal/theme` package holds every style; nothing
       else names a colour. Colours are the terminal's own 16 ANSI colours
       (**D3**), so output follows each person's terminal theme: no hex values,
