@@ -7,6 +7,8 @@ cd "$ROOT"
 export STACKX_NO_GH=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 q() { "$@" >/dev/null 2>&1; }
 step() { printf '\n========== %s\n' "$*"; }
+FAILS=0
+check() { if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; FAILS=$((FAILS + 1)); fi; }
 
 git init -q --bare remote.git
 git clone -q remote.git me 2>/dev/null
@@ -128,6 +130,10 @@ set +e; $X pull --no-fetch; echo "exit=$?"; set -e
 printf 'line1\nline2 TEAMMATE+ME\nline3\nb3 change\nb3 more\n' > f3; git add f3
 $X pull --continue
 git show b3:f3
+# b3's three GitHub commits were replayed onto the teammate's b2: the f4 one is
+# unchanged, the two small f3 ones changed context, and one commit is new (#10).
+out=$($X status --no-fetch 2>&1 || true)
+check "b3 shows 2 edited, +1/+0" 'printf "%s\n" "$out" | grep -E "diverged +2 edited, \+1/\+0 .* b3$" >/dev/null'
 
 step "prune merged b1 (non-tty without --yes, then --yes), then restore"
 stack_json b1
@@ -142,8 +148,6 @@ git branch --list b1
 # ---------------------------------------------------------------- layer bases
 # Fresh sandboxes. A layer's base must follow its parent's previous position, so pull
 # never replays a lower layer's commits into the layer above.
-FAILS=0
-check() { if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; FAILS=$((FAILS + 1)); fi; }
 
 # Three layers c1 <- c2 <- c3 on main in $ROOT/$1, pushed, synced. Leaves cwd in $ROOT/$1.
 fresh_stack() {

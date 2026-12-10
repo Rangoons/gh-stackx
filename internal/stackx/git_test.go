@@ -163,3 +163,28 @@ func TestLayerBaseParentAmended(t *testing.T) {
 		t.Fatalf("with c2's sync point base = %s, want old c2 %s", short(got), short(oldC2))
 	}
 }
+
+// TestRangeDiffPairsReplayedSmallCommits pins bug 2 (#10): a layer replayed onto
+// a parent that changed the lines around its small commits must count those
+// commits as edited, not as one GitHub-only and one local-only commit each.
+func TestRangeDiffPairsReplayedSmallCommits(t *testing.T) {
+	r := newRepo(t)
+	r.commit("base", "f3", "line1\nline2\nline3\n")
+	oldParent := r.run("rev-parse", "HEAD")
+	r.run("switch", "-q", "-c", "github")
+	r.commit("b3: edit f3", "f3", "line1\nline2\nline3\nb3 change\n")
+	r.commit("b3: touch f4", "f4", "x\n")
+	github := r.commit("b3: more", "f3", "line1\nline2\nline3\nb3 change\nb3 more\n")
+
+	r.run("switch", "-q", "-c", "local", oldParent)
+	newParent := r.commit("b2: teammate edits f3", "f3", "line1\nline2 TEAMMATE\nline3\n")
+	r.commit("b3: edit f3", "f3", "line1\nline2 TEAMMATE\nline3\nb3 change\n")
+	r.commit("b3: touch f4", "f4", "x\n")
+	local := r.commit("b3: more", "f3", "line1\nline2 TEAMMATE\nline3\nb3 change\nb3 more\n")
+
+	got := r.git.RangeDiff(oldParent, github, newParent, local)
+	want := RDCounts{Same: 1, Changed: 2}
+	if got != want {
+		t.Fatalf("RangeDiff = %+v, want %+v", got, want)
+	}
+}
