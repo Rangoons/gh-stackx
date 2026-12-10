@@ -1,0 +1,30 @@
+{
+  "trunk": "main",
+  "currentBranch": "b3",
+  "branches": [
+    {
+      "name": "b1",
+      "base": "356e5fe437aa36e1f36cacaa793788619b89f5e3",
+      "isCurrent": false,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false
+    },
+    {
+      "name": "b2",
+      "base": "bd9fc5852806c759caf685b37fa8c4636a108afc",
+      "isCurrent": false,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false
+    },
+    {
+      "name": "b3",
+      "base": "118e84d7adce56ff4f9065cfd7d5728fd469b6f9",
+      "isCurrent": true,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false
+    }
+  ]
+}

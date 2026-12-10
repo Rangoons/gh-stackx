@@ -32,7 +32,7 @@ skill drives it through the same commands.
 The Go binary replaces the bash script on the owner's machine, then for the team.
 
 - [x] **1.1 First commit** of the repo as it stands.
-- [ ] **1.2 Real fixture** (#14). The capture is done (#2); commit a
+- [x] **1.2 Real fixture** (#14). The capture is done (#2); commit a
       sanitised capture as a test fixture in `test/fixtures/`, cover the
       fixture's gaps (`pr` present; `head` absent before the first push), and
       fix any mismatch.
