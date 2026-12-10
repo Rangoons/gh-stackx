@@ -40,13 +40,13 @@ The Go binary replaces the bash script on the owner's machine, then for the team
       extension install .` from the repo. *Done when* status, pull and push have
       each run cleanly once on a real stack at work (**D1**); that run unblocks
       1.7 and sharing with the team.
-- [ ] **1.4 README** (#16). The public repo (**D2**) and MIT licence are done;
+- [x] **1.4 README** (#16). The public repo (**D2**) and MIT licence are done;
       the README covers install, the commands, and why it exists.
 - [ ] **1.5 Releases** (#8): a `release.yml` workflow using
       `cli/gh-extension-precompile` on `v*` tags, as gh-stack does. *Done when*
       `gh extension install Rangoons/gh-stackx` installs a tagged binary on
-      macOS and Linux.
-- [ ] **1.6 CI** (#9): `test.yml` runs `go vet`, `go test ./...` and `test/run.sh`
+      macOS and Linux. Workflow written; done once a `v*` tag installs.
+- [x] **1.6 CI** (#9): `test.yml` runs `go vet`, `go test ./...` and `test/run.sh`
       on pushes and PRs (macOS and Linux).
 - [ ] **1.7 Retire the bash version** (#17, owner). Update `SKILL.md` in the dotfiles: install
       line, test line, and that the skill needs the extension installed rather
@@ -57,13 +57,13 @@ The Go binary replaces the bash script on the owner's machine, then for the team
       it isn't you (`viewer { login }` in the same query), so a push to a
       teammate's PR is never a surprise; rules decided in #4. *Done when* a
       `test/run.sh` scenario with a faked author shows the warning, and the
-      skill relays it before asking for a yes.
+      skill relays it before asking for a yes. stackx side done; the skill's relay waits on 1.7.
 - [x] **1.9 Bug 2** (#10). After the conflict scenario, b3 reports "0 edited,
       +3/+2" where 2 same and 1 or 2 changed is expected. Find whether
       `rangeDiff` inputs or counting are wrong; fix with a test.
-- [ ] **1.10 Push refuses while out of sync** (#20): when pull would move any
+- [x] **1.10 Push refuses while out of sync** (#20): when pull would move any
       branch, push stops with "run gh stackx pull". Decided in #4.
-- [ ] **1.11 Layers added on GitHub** (#21): status reads the stack's shape
+- [x] **1.11 Layers added on GitHub** (#21): status reads the stack's shape
       from GitHub's stacks API; pull re-imports an extended shape; differing
       shapes refuse. Decided in #19.
 
