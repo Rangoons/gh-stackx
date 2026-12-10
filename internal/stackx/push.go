@@ -5,6 +5,29 @@ import (
 	"strings"
 )
 
+const unreachable = "owner unknown: couldn't reach GitHub"
+
+// ownerNote says whose PR a push touches when it isn't the viewer's: kind is
+// the push kind, commits how many a fast-forward adds. Logins compare without
+// case, as GitHub's do. Empty when the PR is the viewer's or the push is new.
+func ownerNote(viewer, owner, kind string, commits int) string {
+	switch {
+	case kind == "new":
+		return ""
+	case viewer == "" || owner == "":
+		return "owner unknown"
+	case strings.EqualFold(viewer, owner):
+		return ""
+	case kind == "fast-fwd":
+		s := "s"
+		if commits == 1 {
+			s = ""
+		}
+		return sprintf("adds %d commit%s to @%s's PR", commits, s, owner)
+	}
+	return sprintf("rewrites @%s's PR", owner)
+}
+
 const pushRow = "%-8s %-10s %-18s %-18s %-8s %s\n"
 
 // Push pushes only the layers that changed, each with an explicit lease, all or nothing.
@@ -29,8 +52,8 @@ func (a *App) Push() error {
 	}
 	a.loadPRs()
 
-	var leases, refspecs []string
-	blocked := false
+	var leases, refspecs, owners []string
+	blocked, unknown := false, false
 	for i, ly := range a.layers {
 		n := ly.Name
 		if ly.Cls == "merged" || ly.L == "" || ly.L == ly.R {
@@ -95,6 +118,21 @@ func (a *App) Push() error {
 		if len(notes) > 0 {
 			check = "BLOCK"
 		}
+		if ly.PRNum != "" && kind != "new" {
+			if a.prsFailed {
+				notes = append(notes, unreachable)
+				unknown = true
+			} else if ly.PR.Known {
+				author := ly.PRAuth
+				if author == "?" {
+					author = ""
+				}
+				if on := ownerNote(a.viewer, author, kind, a.Git.Count(ly.R+".."+ly.L)); on != "" {
+					notes = append(notes, on)
+					owners = append(owners, sprintf("%s #%s (%s)", on, ly.PRNum, n))
+				}
+			}
+		}
 		a.printf(pushRow, pr, kind, ly.PR, after, check, n)
 		if len(notes) > 0 {
 			a.printf("         -> %s\n", strings.Join(notes, "; "))
@@ -108,6 +146,16 @@ func (a *App) Push() error {
 	}
 	if blocked {
 		return dieCode(4, "push blocked; nothing was pushed")
+	}
+	if unknown {
+		a.println(unreachable)
+	}
+	for _, o := range owners {
+		if rest, ok := strings.CutPrefix(o, "owner unknown "); ok {
+			a.printf("owner unknown: PR %s.\n", rest)
+		} else {
+			a.printf("Not your PR: %s.\n", o)
+		}
 	}
 	count := len(refspecs)
 	if err := a.confirm(sprintf("Push %d branches to %s?", count, a.remote), sprintf("push these %d branches", count)); err != nil {

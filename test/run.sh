@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sandbox scenarios for gh-stackx. No GitHub: stack JSON is generated, PR lookups are off.
+# Sandbox scenarios for gh-stackx. No GitHub: stack JSON is generated, PR lookups are off
+# (or faked from a file through STACKX_PR_JSON).
 set -euo pipefail
 X="$(cd "$(dirname "$0")/.." && pwd)/gh-stackx"
 ROOT=$(mktemp -d "${TMPDIR:-/tmp}/stackx-test.XXXXXX")
@@ -162,7 +163,8 @@ stack_json3() { # [merged branch]
   { printf '{"trunk":"main","branches":['
     for b in c1 c2 c3; do
       m=false; if [ "$b" = "${1:-}" ]; then m=true; fi
-      printf '%s{"name":"%s","head":"%s","base":"%s","isMerged":%s,"isQueued":false}' "$c" $b "$(git rev-parse $b)" "$(git rev-parse $p)" $m
+      pr=""; if [ -n "${PRS:-}" ]; then pr=',"pr":{"number":1'"${b#c}"'}'; fi
+      printf '%s{"name":"%s","head":"%s","base":"%s","isMerged":%s,"isQueued":false%s}' "$c" $b "$(git rev-parse $b)" "$(git rev-parse $p)" $m "$pr"
       c=,; p=$b
     done
     echo ']}'; } > "$STACKX_STACK_JSON"
@@ -198,6 +200,33 @@ stack_json3 c1
 set +e; $X push --no-fetch --yes; rc=$?; set -e
 check "push exits 0" '[ $rc = 0 ]'
 check "GitHub c3 matches local" '[ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
+
+step "push to a teammate's PRs names the owner; never blocks"
+fresh_stack owner
+cat > ../owner-prs.json <<'JSON'
+{"data":{"viewer":{"login":"Me"},"repository":{
+ "p11":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"main","author":{"login":"me"}},
+ "p12":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"c1","author":{"login":"alice"}},
+ "p13":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"c2","author":{"login":"alice"}}}}}
+JSON
+git switch -q c2; echo "c2 more" >> g2; git commit -qam "c2: more"; echo "c2 again" >> g2; git commit -qam "c2: again"
+git switch -q c3; git rebase -q c2
+PRS=1 stack_json3
+out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
+check "dry push exits 0" '[ $rc = 0 ]'
+check "plan: fast-forward names owner" 'echo "$out" | grep -q -- "-> adds 2 commits to @alice'"'"'s PR"'
+check "plan: rewrite names owner" 'echo "$out" | grep -q -- "-> rewrites @alice'"'"'s PR"'
+check "line above confirmation (c2)" 'echo "$out" | grep -qx "Not your PR: adds 2 commits to @alice'"'"'s PR #12 (c2)."'
+check "line above confirmation (c3)" 'echo "$out" | grep -qx "Not your PR: rewrites @alice'"'"'s PR #13 (c3)."'
+check "not blocked" '! echo "$out" | grep -q BLOCK'
+sed 's/"alice"}}}}}/"me"}}}}}/' ../owner-prs.json > ../owner-prs-mine.json
+out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs-mine.json $X push --no-fetch 2>&1); echo "$out"
+check "own PR (login in other case) not named" '! echo "$out" | grep -q "#13 (c3)" && echo "$out" | grep -q "#12 (c2)"'
+out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/missing.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
+check "query failure: push still offered" '[ $rc = 0 ] && echo "$out" | grep -q "Re-run with --yes"'
+check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach GitHub"'
+out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch --yes 2>&1); rc=$?; echo "$out"
+check "push --yes exits 0" '[ $rc = 0 ] && [ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
 
 echo
 if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi
