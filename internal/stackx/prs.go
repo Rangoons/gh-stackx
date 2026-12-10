@@ -57,7 +57,7 @@ func (a *App) loadPRs() {
 		b, err := os.ReadFile(hook)
 		if err != nil {
 			a.prsFailed = true
-			a.warn("could not read PR sizes from GitHub: %v", err)
+			a.warn("could not read PR sizes from the remote: %v", err)
 			return
 		}
 		out = b
@@ -73,7 +73,7 @@ func (a *App) loadPRs() {
 		if err := cmd.Run(); err != nil {
 			a.prsFailed = true
 			first, _, _ := strings.Cut(errb.String(), "\n")
-			a.warn("could not read PR sizes from GitHub: %s", first)
+			a.warn("could not read PR sizes from the remote: %s", first)
 			return
 		}
 		out = outb.Bytes()
@@ -88,7 +88,7 @@ func (a *App) loadPRs() {
 	}
 	if err := json.Unmarshal(out, &resp); err != nil {
 		a.prsFailed = true
-		a.warn("could not read PR sizes from GitHub: %v", err)
+		a.warn("could not read PR sizes from the remote: %v", err)
 		return
 	}
 	if resp.Data.Viewer != nil {

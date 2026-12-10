@@ -16,7 +16,7 @@ func TestOutOfSyncReason(t *testing.T) {
 		{"remote commits", "remote-commits", "remote", "behind the remote"},
 		{"restacked on the remote", "restacked", "same", "restacked on the remote"},
 		{"amended on the remote", "diverged", "remote", "changed on the remote"},
-		{"both sides", "diverged", "ask", "changed on both sides"},
+		{"both sides", "diverged", "ask", "diverged"},
 		{"remote-only", "remote-only", "remote", "remote-only"},
 	}
 	for _, tt := range tests {

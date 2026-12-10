@@ -230,7 +230,7 @@ out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs-mine.json $X push --no-fetch 
 check "own PR (login in other case) not named" '! echo "$out" | grep -q "#13 (c3)" && echo "$out" | grep -q "#12 (c2)"'
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/missing.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
 check "query failure: push still offered" '[ $rc = 0 ] && echo "$out" | grep -q "Re-run with --yes"'
-check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach GitHub"'
+check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach the remote"'
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch --yes 2>&1); rc=$?; echo "$out"
 check "push --yes exits 0" '[ $rc = 0 ] && [ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
 
@@ -269,7 +269,7 @@ push_out; refused "changed on the remote" c2 "changed on the remote"
 
 step "out of sync, both sides: teammate and I each amend c2; push, then pull --keep c2 and push"
 git switch -q c2; echo "my amend" >> g2; git commit -q --amend -am "c2 my amend"; git rebase -q --onto c2 c2@{1} c3; git switch -q c3; stack_json3
-push_out; refused "both sides" c2 "changed on both sides"
+push_out; refused "both sides" c2 "diverged"
 q $X pull --no-fetch --keep c2; stack_json3
 push_out
 check "after pull --keep: push exits 0" '[ $rc = 0 ]'

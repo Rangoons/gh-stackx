@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-const unreachable = "owner unknown: couldn't reach GitHub"
+const unreachable = "owner unknown: couldn't reach the remote"
 
 // ownerNote says whose PR a push touches when it isn't the viewer's: kind is
 // the push kind, commits how many a fast-forward adds. Logins compare without

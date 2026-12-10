@@ -10,7 +10,7 @@ const outOfSyncMsg = "the remote has changes you haven't pulled: run gh stackx p
 func outOfSyncReason(ly *Layer) string {
 	switch ly.Src {
 	case "ask":
-		return "changed on both sides"
+		return "diverged"
 	case "remote":
 		switch ly.Cls {
 		case "behind", "remote-commits":
