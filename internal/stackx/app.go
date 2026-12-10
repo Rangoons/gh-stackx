@@ -70,6 +70,8 @@ type Layer struct {
 	PR     Stat // PR diff size on GitHub now
 	PRBase string
 	PRAuth string
+
+	Extra bool // only in the remote's shape: added on the remote, not pulled yet
 }
 
 // App holds one run's state.
@@ -95,6 +97,11 @@ type App struct {
 	backupID  string
 	viewer    string // login gh is signed in as, from the PR query
 	prsFailed bool   // the PR query failed, so owners are unknown
+
+	shape          string   // the remote's shape vs yours: shapeEqual, shapeExtends, shapeDiffers or unknown
+	stackNum       int      // the stack's number on the remote
+	remoteNames    []string // the remote's layers, bottom first
+	unsubmittedTop []string // unsubmitted local layers above where the remote's extra layers go
 }
 
 // New prepares an App for the repository at dir.
@@ -343,6 +350,13 @@ func (a *App) classifyAll() error {
 		n := ly.Name
 		ly.L = a.ref("refs/heads/" + n)
 		ly.R = a.ref("refs/remotes/" + a.remote + "/" + n)
+		if ly.Extra {
+			// Not in your stack yet, whatever branches exist: always remote-only.
+			ly.L = ""
+			if ly.R == "" {
+				ly.R = ly.JHead
+			}
+		}
 		ly.Par = a.parentOf(i)
 		ly.LB, ly.RB, ly.Cls, ly.Src, ly.Why = "", "", "", "", ""
 		ly.Mod, ly.LO, ly.RO = 0, 0, 0

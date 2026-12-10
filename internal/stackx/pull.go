@@ -227,6 +227,19 @@ func (a *App) Pull() error {
 	if err := a.fetch(); err != nil {
 		return err
 	}
+	a.loadShape()
+	switch {
+	case a.shape == shapeDiffers:
+		a.printShapesDiffer()
+		return die(shapesDifferMsg)
+	case a.shape == shapeExtends && !a.Opt.DryRun:
+		if err := a.importShape(); err != nil {
+			return err
+		}
+		if err := a.loadStack(); err != nil {
+			return err
+		}
+	}
 	if err := a.classifyAll(); err != nil {
 		return err
 	}

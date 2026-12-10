@@ -27,11 +27,14 @@ bash test/run.sh            # sandbox scenarios; exits 1 if a check fails
 
 Install locally: `gh extension remove stackx; gh extension install .` (the bash version may already hold the name).
 
-`test/run.sh` builds throwaway repos with a bare "GitHub" remote and fakes gh through three env hooks, which tests may use and production code must keep honouring:
+`test/run.sh` builds throwaway repos with a bare "GitHub" remote and fakes gh through four env hooks, which tests may use and production code must keep honouring:
 
 - `STACKX_STACK_JSON=<file>`: read this instead of `gh stack view --json`.
 - `STACKX_NO_GH=1`: skip the GitHub PR query.
 - `STACKX_PR_JSON=<file>`: read this as the PR query's response (`{"data":{"viewer":{"login":...},"repository":{"p<N>":{additions deletions changedFiles baseRefName author{login}}}}}`) instead of calling `gh api graphql`; takes precedence over `STACKX_NO_GH`. A missing file acts as a failed query.
+- `STACKX_STACKS_JSON=<file>`: read this as the stacks API response (`GET repos/{owner}/{repo}/stacks?pull_request=<n>`: `[{"number":7,"pull_requests":[{"number":11,"merged_at":null,"head":{"ref":"c1","sha":"..."}},...]}]`, bottom first) instead of calling `gh api`; takes precedence over `STACKX_NO_GH`, which otherwise skips the shape check. A missing file acts as a failed call.
+
+The gh-stack commands stackx runs itself (`gh stack unstack --local` and `gh stack checkout <n>` when pull adds layers from the remote) go to a stub `gh` on `PATH` in the shape scenarios: it logs its arguments to `$GH_LOG` and, on checkout, creates the layers in `$CHECKOUT_LAYERS`, copies `$CHECKOUT_JSON` over `$STACKX_STACK_JSON` and switches to the top layer, as gh-stack does.
 
 New behaviour gets a scenario in `test/run.sh` with `check` assertions, plus Go unit tests for pure logic (range-diff and shortstat parsing, base selection). Tests use real git in `t.TempDir()` repos, not mocks: the logic under test is git's answer.
 
@@ -73,6 +76,7 @@ Every change preserves these; each exists because a shared stack punishes its ab
 - **Push is atomic and leased per branch**: `git push --atomic` with `--force-with-lease=refs/heads/<b>:<GitHub sha just fetched>`, pushing only layers that differ from GitHub.
 - **Push refuses while out of sync (exit 4)**: when pull would move any branch (a layer behind, restacked, changed on the remote, or remote-only), push prints `out of sync: <branch> (<reason>)` per layer and stops with "the remote has changes you haven't pulled: run gh stackx pull". No flag overrides it. One rule (`outOfSyncReason`) feeds both this and status's "Next: gh stackx pull".
 - **Push blocks (exit 4)** when it would drop commits or edits GitHub has and local lacks, or when a PR's diff would grow far past its current size. `--allow` / `--allow-size` override per branch.
+- **The remote's shape**: status, pull and push read it from the stacks API (one call, `loadShape`). When it extends yours, the extra layers are remote-only and pull adds them with `gh stack unstack --local` + `gh stack checkout <n>` after a backup, then pulls as usual; when the shapes differ, pull and push refuse and point to `gh stack sync`. Never write gh-stack's stack file, never run `gh stack sync` (it rebases and pushes). A failed call warns and carries on with the local shape.
 - **Branches checked out in another worktree stay put.**
 
 ## Non-obvious things

@@ -163,17 +163,18 @@ fresh_stack() {
   export STACKX_STACK_JSON=$ROOT/$1.json
   stack_json3; $X status >/dev/null
 }
-stack_json3() { # [merged branch]
+stack_json3() { # [merged branch]; layers from $LAYERS (default c1 c2 c3), PR 1<n> for c<n> when $PRS is set
   local p=main c="" b m
   { printf '{"trunk":"main","branches":['
-    for b in c1 c2 c3; do
+    for b in ${LAYERS:-c1 c2 c3}; do
       m=false; if [ "$b" = "${1:-}" ]; then m=true; fi
       pr=""; if [ -n "${PRS:-}" ]; then pr=',"pr":{"number":1'"${b#c}"'}'; fi
-      printf '%s{"name":"%s","head":"%s","base":"%s","isMerged":%s,"isQueued":false%s}' "$c" $b "$(git rev-parse $b)" "$(git rev-parse $p)" $m "$pr"
+      printf '%s{"name":"%s","head":"%s","base":"%s","isMerged":%s,"isQueued":false%s}' "$c" $b "$(rev $b)" "$(rev $p)" $m "$pr"
       c=,; p=$b
     done
-    echo ']}'; } > "$STACKX_STACK_JSON"
+    echo ']}'; } > "${OUT_JSON:-$STACKX_STACK_JSON}"
 }
+rev() { git rev-parse -q --verify "refs/heads/$1" || git rev-parse "origin/$1"; }
 
 step "teammate amends c2 and force-pushes; I have no local work; pull"
 fresh_stack amend
@@ -279,6 +280,104 @@ step "out of sync, remote-only: c3 has no local branch; I commit on c2; push"
 LABEL=oos-remote-only; fresh_stack $LABEL
 git switch -q c2; git branch -q -D c3; echo mine >> g2; git commit -qam "c2: mine"
 push_out; refused remote-only c3 "remote-only"
+
+# ---------------------------------------------------------------- shape
+# The remote's shape comes from the stacks API, faked through STACKX_STACKS_JSON. pull's
+# `gh stack unstack --local` / `gh stack checkout <n>` go to a stub gh that logs its calls and,
+# on checkout, does what gh-stack does: tracks the remote's layers and leaves you on the top one.
+stacks_json() { # <stack number> <layer>...: the stacks API response for these layers
+  local n=$1 c="" b; shift
+  { printf '[{"id":1,"number":%s,"base":{"ref":"main"},"open":true,"pull_requests":[' "$n"
+    for b in "$@"; do
+      printf '%s{"number":1%s,"state":"open","draft":false,"merged_at":null,"head":{"ref":"%s","sha":"%s"}}' "$c" "${b#c}" $b "$(git rev-parse origin/$b)"
+      c=,
+    done
+    echo ']}]'; } > "$STACKX_STACKS_JSON"
+}
+mkdir -p "$ROOT/stubgh"
+cat > "$ROOT/stubgh/gh" <<'STUB'
+#!/usr/bin/env bash
+echo "gh $*" >> "$GH_LOG"
+case "$*" in
+  "stack unstack --local") exit 0 ;;
+  "stack checkout "*)
+    for b in $CHECKOUT_LAYERS; do git rev-parse -q --verify "refs/heads/$b" >/dev/null || git branch -q --track "$b" "origin/$b"; done
+    cp "$CHECKOUT_JSON" "$STACKX_STACK_JSON"; git switch -q "${CHECKOUT_LAYERS##* }"; exit 0 ;;
+esac
+echo "stub gh: unexpected: $*" >&2; exit 1
+STUB
+chmod +x "$ROOT/stubgh/gh"
+shape_run() { # <command...>: run stackx with the stub gh; sets out, rc
+  set +e; out=$(PATH="$ROOT/stubgh:$PATH" "$X" "$@" 2>&1); rc=$?; set -e; echo "$out"
+}
+
+step "shape extends: teammate adds c4 on the remote; I have an unpushed commit on c3"
+LABEL=shape-ext; fresh_stack $LABEL; mate_of $LABEL
+git switch -q -c c4 c3; echo c4 >> g1; git commit -qam c4; git push -q origin c4
+cd ../$LABEL; git fetch -q origin; git switch -q c3; echo mine >> g3; git commit -qam "c3: mine"
+export PRS=1 STACKX_STACKS_JSON=$ROOT/$LABEL-stacks.json GH_LOG=$ROOT/$LABEL-gh.log
+export CHECKOUT_LAYERS="c1 c2 c3 c4" CHECKOUT_JSON=$ROOT/$LABEL-after.json
+stack_json3; stacks_json 7 c1 c2 c3 c4
+LAYERS="c1 c2 c3 c4" OUT_JSON=$CHECKOUT_JSON stack_json3
+: > "$GH_LOG"
+shape_run status --no-fetch
+check "status exits 0" '[ $rc = 0 ]'
+check "c4 is a remote-only row" 'echo "$out" | grep -qE "^#14 +- +remote-only +not local +take GitHub .* c4$"'
+check "says the remote has more layers" 'echo "$out" | grep -qxF "The remote'"'"'s stack has layers yours lacks: c4."'
+check "next is pull" 'echo "$out" | grep -qxF "Next: gh stackx pull"'
+shape_run push --no-fetch --yes
+check "push exits 4" '[ $rc = 4 ]'
+check "push names c4 remote-only" 'echo "$out" | grep -qxF "out of sync: c4 (remote-only)"'
+check "push: gh stack not called" '[ ! -s "$GH_LOG" ]'
+shape_run pull --no-fetch --dry-run
+check "dry run exits 0" '[ $rc = 0 ] && [ ! -s "$GH_LOG" ]'
+check "dry run: no local c4" '! git rev-parse -q --verify refs/heads/c4 >/dev/null'
+mine=$(git rev-parse c3)
+shape_run pull --no-fetch
+check "pull exits 0" '[ $rc = 0 ]'
+check "pull ran unstack --local then checkout 7" '[ "$(cat "$GH_LOG")" = "$(printf "gh stack unstack --local\ngh stack checkout 7")" ]'
+check "pull says it adds c4, with a backup" 'echo "$out" | grep -qE "^Adding the remote'"'"'s layers c4 to your stack \(gh stack unstack --local; gh stack checkout 7\)\. Backup: [^ ]+$"'
+check "back on c3" '[ "$(git branch --show-current)" = c3 ]'
+check "c3 kept my unpushed commit" '[ "$(git rev-parse c3)" = "$mine" ]'
+check "c4 now local, on my c3" 'git merge-base --is-ancestor c3 c4 && [ "$(git rev-list --count c3..c4)" = 1 ]'
+check "c4 no longer remote-only" '! echo "$out" | grep -qE "remote-only .* c4$"'
+
+step "shapes differ: the remote reorders c2 and c3"
+LAYERS="c1 c2 c3 c4" stack_json3
+stacks_json 7 c1 c3 c2 c4
+: > "$GH_LOG"; before=$(git for-each-ref refs/heads)
+shape_run status --no-fetch
+check "status exits 0" '[ $rc = 0 ]'
+check "status shows both shapes" 'echo "$out" | grep -qxF "  local:  c1 -> c2 -> c3 -> c4" && echo "$out" | grep -qxF "  remote: c1 -> c3 -> c2 -> c4"'
+check "next is gh stack sync" 'echo "$out" | grep -qxF "Next: gh stack sync (gh stackx pull and push refuse while the shapes differ)"'
+shape_run pull --no-fetch
+check "pull exits 1" '[ $rc = 1 ]'
+check "pull points to gh stack sync" 'echo "$out" | grep -qxF "gh stackx: the remote'"'"'s stack differs from yours: run gh stack sync"'
+shape_run push --no-fetch --yes
+check "push exits 4" '[ $rc = 4 ]'
+check "push points to gh stack sync" 'echo "$out" | grep -qxF "gh stackx: the remote'"'"'s stack differs from yours: run gh stack sync"'
+check "nothing moved, gh stack not called" '[ "$(git for-each-ref refs/heads)" = "$before" ] && [ ! -s "$GH_LOG" ]'
+
+step "shape: an unsubmitted local layer on top doesn't count"
+git switch -q -c c5 c4; echo c5 >> g2; git commit -qam c5
+LAYERS="c1 c2 c3 c4 c5" stack_json3; sed -i.bak 's/,"pr":{"number":15}//' "$STACKX_STACK_JSON"
+stacks_json 7 c1 c2 c3 c4
+shape_run status --no-fetch
+check "status exits 0" '[ $rc = 0 ]'
+check "no shape message" '! echo "$out" | grep -q "stack differs\|layers yours lacks"'
+git push -q origin c4:refs/heads/c6; git fetch -q origin; stacks_json 7 c1 c2 c3 c4 c6; : > "$GH_LOG"
+shape_run pull --no-fetch
+check "remote adds c6 where my unsubmitted c5 sits: pull exits 1" '[ $rc = 1 ] && [ ! -s "$GH_LOG" ]'
+check "names both" 'echo "$out" | grep -qF "layers yours lacks (c6), above where your unsubmitted layers sit (c5)"'
+git switch -q c3
+
+step "shape: the stacks API fails"
+LAYERS="c1 c2 c3 c4" stack_json3
+out=$(STACKX_STACKS_JSON=$ROOT/missing.json $X status --no-fetch 2>&1); rc=$?; echo "$out"
+check "status exits 0" '[ $rc = 0 ]'
+check "warns" 'echo "$out" | grep -q "^warning: couldn'"'"'t check the stack'"'"'s shape on the remote"'
+check "carries on with the local shape" 'echo "$out" | grep -qE " c4$" && ! echo "$out" | grep -q "layers yours lacks"'
+unset PRS STACKX_STACKS_JSON GH_LOG CHECKOUT_LAYERS CHECKOUT_JSON
 
 # ---------------------------------------------------------------- real gh-stack output
 # test/fixtures/gh-stack-view/ holds sanitised `gh stack view --json` output from gh-stack

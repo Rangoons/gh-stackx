@@ -47,6 +47,11 @@ func (a *App) Push() error {
 	if err := a.fetch(); err != nil {
 		return err
 	}
+	a.loadShape()
+	if a.shape == shapeDiffers {
+		a.printShapesDiffer()
+		return dieCode(4, shapesDifferMsg)
+	}
 	if err := a.classifyAll(); err != nil {
 		return err
 	}

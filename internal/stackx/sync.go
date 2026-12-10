@@ -27,12 +27,10 @@ func outOfSyncReason(ly *Layer) string {
 	return ""
 }
 
-// outOfSync lists "branch (reason)" for every layer pull would move.
-//
-// Seam for #21: layers that exist only in the remote's shape (the stacks API)
-// aren't in a.layers yet. When the remote's shape extends yours, add one entry
-// per such layer here (reason "remote-only"); when the shapes differ, #21
-// refuses separately, pointing to gh stack sync.
+// outOfSync lists "branch (reason)" for every layer pull would move. Layers
+// only in the remote's shape (loadShape adds them as Extra layers when it
+// extends yours) are remote-only, so they count too; when the shapes differ,
+// push and pull refuse before this, pointing to gh stack sync.
 func (a *App) outOfSync() []string {
 	var out []string
 	for _, ly := range a.layers {

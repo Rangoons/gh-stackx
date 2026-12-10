@@ -70,10 +70,13 @@ status   Compare every layer with GitHub and show what pull and push would do,
 pull     Make local match GitHub but keep layers that hold your own unpushed
          work. Layers without local work take GitHub's copy; layers with local
          work are replayed on top. Branch refs only move once every replay has
-         succeeded. Backs up first. Never pushes.
+         succeeded. Backs up first. Never pushes. When the remote's stack
+         has layers on top that yours lacks, adds them first (gh stack
+         unstack --local, then gh stack checkout). When the shapes differ
+         (layers removed or reordered), refuses: use gh stack sync.
 push     Push only the layers that changed, each with an explicit lease, all or
          nothing. Refuses while the remote has changes you haven't pulled (any
-         layer pull would move; run pull first). Refuses when a push would drop
+         layer pull would move; run pull first) or the shapes differ. Refuses when a push would drop
          commits or edits that GitHub has and you don't (--allow <branch>
          overrides), or when a PR's diff would grow far past its current size
          (--allow-size <branch> overrides).
