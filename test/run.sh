@@ -467,12 +467,13 @@ JSON
   : > "$GH_LOG"
 }
 NOT_ON_PARENT="not on parent: c4 doesn't contain c3 on the remote; ask @alice to restack it"
+OFF_REFUSAL="gh stackx: a layer on the remote isn't on its parent, and replaying it from main would carry lower layers' old commits; nothing changed"
 
 step "not on parent: teammate's new c4 on the pre-merge c3; c3's old tip is in my reflogs"
 off_parent_stack offpar
 shape_run status --no-fetch
 check "status exits 0" '[ $rc = 0 ]'
-check "status flags c4 as not on parent, naming its owner" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
+check "status doesn't flag c4: pull can place it on c3's old tip" '! echo "$out" | grep -q "^not on parent"'
 shape_run pull --no-fetch
 check "pull exits 0" '[ $rc = 0 ]'
 check "replays c4's one commit from c3's old tip" 'echo "$out" | grep -qE "^Replaying c4 \(remote copy, 1 commits\) onto "'
@@ -484,11 +485,26 @@ off_parent_stack offpar-gone
 git reflog expire --expire=now --all
 git for-each-ref --format='delete %(refname)' refs/stackx/backup refs/stackx/synced refs/stackx/synced-base | git update-ref --stdin
 before=$(git for-each-ref refs/heads)
+shape_run status --no-fetch
+check "status flags c4 as not on parent, naming its owner" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
 shape_run pull --no-fetch
 check "pull exits 1" '[ $rc = 1 ]'
 check "pull names c4 not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
-check "pull says it won't replay from trunk" 'echo "$out" | grep -qxF "gh stackx: a layer on the remote isn'"'"'t on its parent, and replaying it from main would carry lower layers'"'"' old commits; nothing changed"'
+check "pull says it won't replay from trunk" 'echo "$out" | grep -qxF "$OFF_REFUSAL"'
 check "nothing replayed, moved or imported" '[ "$(git for-each-ref refs/heads)" = "$before" ] && [ ! -s "$GH_LOG" ] && ! echo "$out" | grep -q "^Replaying"'
+
+step "not on parent, c4 already in my stack and in sync: status records no sync point, pull refuses"
+off_parent_stack offpar-insync
+git branch -q c4 origin/c4; git reflog expire --expire=now --all
+git for-each-ref --format='delete %(refname)' refs/stackx/backup refs/stackx/synced refs/stackx/synced-base | git update-ref --stdin
+LAYERS="c1 c2 c3 c4" stack_json3 c1
+before=$(git for-each-ref refs/heads)
+shape_run status --no-fetch
+check "status flags in-sync c4 as not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
+check "status records no sync point for c4" '! git rev-parse -q --verify refs/stackx/synced-base/c4 >/dev/null'
+shape_run pull --no-fetch
+check "pull exits 1, after status" '[ $rc = 1 ] && echo "$out" | grep -qxF "$OFF_REFUSAL"'
+check "nothing replayed or moved" '[ "$(git for-each-ref refs/heads)" = "$before" ] && ! echo "$out" | grep -q "^Replaying"'
 unset PRS STACKX_STACKS_JSON STACKX_PR_JSON GH_LOG CHECKOUT_LAYERS CHECKOUT_JSON
 
 # ---------------------------------------------------------------- real gh-stack output

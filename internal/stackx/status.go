@@ -29,15 +29,19 @@ func (a *App) drift(ly *Layer) string {
 	return "-"
 }
 
-// notOnParent is status's and pull's line for a remote layer that doesn't
-// contain its parent's tip (GLOSSARY: not on parent), naming who should restack it.
+// notOnParent is status's and pull's line for a layer whose remote copy is not
+// on its parent (ly.NotOnParent; GLOSSARY), naming who should restack it.
 func (a *App) notOnParent(ly *Layer) string {
+	author := ly.PRAuth
+	if author == "?" {
+		author = ""
+	}
 	who := "ask its owner to restack it"
 	switch {
-	case ly.PRAuth != "" && ly.PRAuth != "?" && a.viewer != "" && strings.EqualFold(ly.PRAuth, a.viewer):
+	case ownerOf(a.viewer, author, "", 0).kind == ownerYours:
 		who = "restack it: gh stack rebase"
-	case ly.PRAuth != "" && ly.PRAuth != "?":
-		who = "ask @" + ly.PRAuth + " to restack it"
+	case author != "":
+		who = "ask @" + author + " to restack it"
 	}
 	return sprintf("not on parent: %s doesn't contain %s on the remote; %s", ly.Name, a.layers[ly.Par].Name, who)
 }
@@ -134,10 +138,8 @@ func (a *App) Status() error {
 		break
 	}
 	for _, ly := range a.layers {
-		if ly.Cls != "merged" && ly.R != "" && ly.Par >= 0 {
-			if pr := a.layers[ly.Par].R; pr != "" && !a.Git.Anc(pr, ly.R) {
-				a.println(a.notOnParent(ly))
-			}
+		if ly.NotOnParent { // the same rule pull refuses on
+			a.println(a.notOnParent(ly))
 		}
 	}
 	if a.needAsk {

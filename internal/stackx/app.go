@@ -433,7 +433,9 @@ func (a *App) classifyAll() error {
 				} else {
 					ly.LB = a.layerBase(ly.L, lp, localCands...)
 				}
-				if ly.RB != "" {
+				// A base not on the parent is trunk's: recorded as synced-base, it would
+				// count as on the parent next time and let pull replay from trunk.
+				if ly.RB != "" && !ly.NotOnParent {
 					a.recordSynced(n, ly.R, ly.RB)
 				}
 			}
