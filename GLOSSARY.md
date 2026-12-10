@@ -1,9 +1,51 @@
 # Glossary
 
+Words follow git's wherever git has one: engineers know git whatever the host.
+
+## The stack
+
+**Layer**: one level of a stack: a branch and its pull request. _Avoid_: level, entry.
+
+**Branch**: the git ref of a layer, local or on the remote.
+
+**Local** / **remote**: the two copies of every layer: your branch, and the branch on the remote (the remote-tracking ref). _Avoid_: GitHub, origin, yours.
+
+**Shape**: which layers a stack has, and in which order. The remote's shape **extends** yours when it is your layers in the same order with more on top; otherwise, if they aren't equal, the **shapes differ**. Layers you added locally and haven't submitted yet don't count against the comparison.
+
+## People
+
 **You**: the GitHub login `gh` is signed in as. The same login on another machine or worktree is still you.
 
 **PR owner**: the author of a layer's pull request on GitHub. A bot that opened the PR is its owner. Commits others push to the PR don't change its owner.
 
-**Out of sync**: GitHub's copy of the stack has changes you haven't pulled: a layer moved on GitHub (a teammate's push, an upstack rebase, GitHub restacking after a merge) or a layer exists on GitHub that you don't have locally.
+## Layer states
 
-**Shape**: which layers a stack has, and in which order. GitHub's shape **extends** yours when it is your layers in the same order with more on top; otherwise, if they aren't equal, the **shapes differ**. Layers you added locally and haven't submitted yet don't count against the comparison.
+Each layer is in exactly one state.
+
+**In sync**: local and remote are the same commit.
+
+**Ahead**: local has commits the remote lacks, and the remote has nothing local lacks. **Rebased** when the shared commits sit on a different base on each side, so pushing rewrites the remote branch rather than adding to it.
+
+**Behind**: the mirror of ahead: the remote has commits local lacks. Can be rebased too.
+
+**Restacked**: same changes on both sides, rebased onto a different base: by GitHub after a merge, by a teammate's upstack rebase, or by you onto a newer trunk.
+
+**Diverged**: each side has changes the other lacks: edited commits, or new commits on both.
+
+**New**: the layer has a local branch but none on the remote yet.
+
+**Remote-only**: the layer has a remote branch but no local one, including layers added to the stack on GitHub that you haven't pulled.
+
+**Missing**: the stack lists the layer but neither side has a branch.
+
+**Merged**: the layer's PR is merged. **Prunable** when its local branch still exists, so `prune` would delete it.
+
+**Out of sync**: the remote has changes you haven't pulled: a layer behind, restacked or diverged with remote-side changes, a remote-only layer, or the remote's shape extending yours.
+
+## Pull and push
+
+**Pull choice**: what `pull` does with a layer: **keep local**, **take remote**, **no change**, or **decide**, which stops the pull until you pass `--keep` or `--take`.
+
+**Last sync**: for each layer, the last moment local and remote matched: the commit and the base it sat on. Diverged layers are judged against it: which side changed since then. _Avoid_: sync point, sync record.
+
+**Backup**: a saved copy of every branch, taken before `pull` or `prune` moves anything. The newest 10 are kept; `restore <id>` brings one back.
