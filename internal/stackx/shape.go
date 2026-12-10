@@ -24,26 +24,54 @@ type remoteShape struct {
 
 const shapesDifferMsg = "the remote's stack differs from yours: run gh stack sync"
 
-// compareShape compares the local layers with the remote's layer names, both
-// bottom first. Unsubmitted local layers (no PR) on top don't count. When the
-// remote's shape extends yours, extra lists the layers only the remote has.
-func compareShape(local []*Layer, remote []string) (shape string, extra []string) {
-	n := len(local)
-	for n > 0 && local[n-1].PRNum == "" {
-		n--
+// remoteLayer is one layer of the remote's shape.
+type remoteLayer struct {
+	Name   string
+	Merged bool
+}
+
+// compareShape compares the local layers with the remote's, both bottom
+// first. Unsubmitted local layers (no PR) don't count, wherever they sit.
+// Merged layers don't count either, on both sides: whether the stacks API
+// still lists a merged PR is unknown (docs/research/gh-stack-capture.md
+// captured no stacks API response), so a layer merged on either side is left
+// out. When the remote's shape extends yours, extra lists the layers only the
+// remote has.
+func compareShape(local []*Layer, remote []remoteLayer) (shape string, extra []string) {
+	merged := map[string]bool{}
+	for _, l := range local {
+		if l.Merged {
+			merged[l.Name] = true
+		}
 	}
-	if len(remote) < n {
+	for _, r := range remote {
+		if r.Merged {
+			merged[r.Name] = true
+		}
+	}
+	var mine, theirs []string
+	for _, l := range local {
+		if l.PRNum != "" && !merged[l.Name] {
+			mine = append(mine, l.Name)
+		}
+	}
+	for _, r := range remote {
+		if !merged[r.Name] {
+			theirs = append(theirs, r.Name)
+		}
+	}
+	if len(theirs) < len(mine) {
 		return shapeDiffers, nil
 	}
-	for i := 0; i < n; i++ {
-		if local[i].Name != remote[i] {
+	for i := range mine {
+		if mine[i] != theirs[i] {
 			return shapeDiffers, nil
 		}
 	}
-	if len(remote) == n {
+	if len(theirs) == len(mine) {
 		return shapeEqual, nil
 	}
-	return shapeExtends, append([]string(nil), remote[n:]...)
+	return shapeExtends, append([]string(nil), theirs[len(mine):]...)
 }
 
 // remoteStack is one entry of the stacks API response
@@ -92,11 +120,13 @@ func (a *App) loadShape() {
 	}
 	rs := stacks[0]
 	a.shape.stack = rs.Number
+	var remote []remoteLayer
 	for _, p := range rs.PullRequests {
 		a.shape.names = append(a.shape.names, p.Head.Ref)
+		remote = append(remote, remoteLayer{Name: p.Head.Ref, Merged: p.MergedAt != nil && *p.MergedAt != ""})
 	}
 	var extra []string
-	a.shape.cmp, extra = compareShape(a.layers, a.shape.names)
+	a.shape.cmp, extra = compareShape(a.layers, remote)
 	if a.shape.cmp != shapeExtends {
 		return
 	}
@@ -110,9 +140,10 @@ func (a *App) loadShape() {
 		a.shape.unsubmittedTop = append(a.shape.unsubmittedTop, l.Name)
 	}
 	var add []*Layer
-	for _, p := range rs.PullRequests[len(rs.PullRequests)-len(extra):] {
-		add = append(add, &Layer{Name: p.Head.Ref, PRNum: fmt.Sprint(p.Number), JHead: p.Head.Sha,
-			Merged: p.MergedAt != nil && *p.MergedAt != "", Extra: true})
+	for _, p := range rs.PullRequests {
+		if contains(extra, p.Head.Ref) {
+			add = append(add, &Layer{Name: p.Head.Ref, PRNum: fmt.Sprint(p.Number), JHead: p.Head.Sha, Extra: true})
+		}
 	}
 	rest := append([]*Layer(nil), a.layers[at:]...)
 	a.layers = append(append(a.layers[:at], add...), rest...)
