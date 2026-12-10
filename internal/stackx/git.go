@@ -106,8 +106,14 @@ type RDCounts struct {
 func (c RDCounts) Identical() bool { return c.Changed == 0 && c.LocalOnly == 0 && c.RemoteOnly == 0 }
 
 // RangeDiff runs git range-diff rb..r lb..l. Errors count as no commits.
+//
+// The creation factor is raised from git's default 60 to 100: a small commit
+// replayed onto a parent that changed its context lines differs from its old
+// copy by about as much as it contains, and at 60 range-diff reports the pair
+// as one GitHub-only and one local-only commit instead of one edited commit.
+// Only the counts of a diverged layer change; = matches and Identical do not.
 func (g *Git) RangeDiff(rb, r, lb, l string) RDCounts {
-	out, _ := g.Run("range-diff", "--no-color", "-s", rb+".."+r, lb+".."+l)
+	out, _ := g.Run("range-diff", "--no-color", "-s", "--creation-factor=100", rb+".."+r, lb+".."+l)
 	return ParseRangeDiff(out)
 }
 
