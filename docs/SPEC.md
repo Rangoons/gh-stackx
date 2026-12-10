@@ -68,6 +68,14 @@ The Go binary replaces the bash script on the owner's machine, then for the team
 - [x] **1.11 Layers added on GitHub** (#21): status reads the stack's shape
       from GitHub's stacks API; pull re-imports an extended shape; differing
       shapes refuse. Decided in #19.
+- [x] **1.12 Not on parent** (#32): pull tries the parent's earlier tips
+      (remote-tracking reflog, backups) before trunk and refuses when none
+      fits; status flags the same layers, by the same rule, and names their
+      owner. Such a layer gets no sync record, which would otherwise count as
+      on its parent.
+- [x] **1.13 Import after replays** (#33): pull adds the remote's layers only
+      once every replay has succeeded, so `--abort` leaves the stack's shape as
+      it was.
 
 ## Stage 2: the look
 

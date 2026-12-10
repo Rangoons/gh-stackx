@@ -29,6 +29,23 @@ func (a *App) drift(ly *Layer) string {
 	return "-"
 }
 
+// notOnParent is status's and pull's line for a layer whose remote copy is not
+// on its parent (ly.NotOnParent; GLOSSARY), naming who should restack it.
+func (a *App) notOnParent(ly *Layer) string {
+	author := ly.PRAuth
+	if author == "?" {
+		author = ""
+	}
+	who := "ask its owner to restack it"
+	switch {
+	case ownerOf(a.viewer, author, "", 0).kind == ownerYours:
+		who = "restack it: gh stack rebase"
+	case author != "":
+		who = "ask @" + author + " to restack it"
+	}
+	return sprintf("not on parent: %s doesn't contain %s on the remote; %s", ly.Name, a.layers[ly.Par].Name, who)
+}
+
 func pullWord(src string) string {
 	switch src {
 	case "local":
@@ -119,6 +136,11 @@ func (a *App) Status() error {
 				a.remote, a.trunk, a.Git.Count(bt+".."+a.rt), a.trunk)
 		}
 		break
+	}
+	for _, ly := range a.layers {
+		if ly.NotOnParent { // the same rule pull refuses on
+			a.println(a.notOnParent(ly))
+		}
 	}
 	if a.needAsk {
 		a.println("DECIDE: these layers changed on both sides. Compare with")

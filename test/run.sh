@@ -343,7 +343,7 @@ added_id=$(echo "$out" | sed -nE 's/^Adding .* Backup: ([^ ]+)$/\1/p')
 moved_id=$(echo "$out" | sed -nE 's/^Moved [0-9]+ branch\(es\)\. Backup: ([^ ]+) .*/\1/p')
 ids_after=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | cut -d/ -f4 | sort -u | wc -l)
 check "one backup for the pull" '[ -n "$added_id" ] && [ "$added_id" = "$moved_id" ] && [ $((ids_after - ids_before)) = 1 ]'
-check "the backup holds c3 and c4 as they were before the move" '[ "$(git rev-parse refs/stackx/backup/$added_id/c3)" = "$mine" ] && [ "$(git rev-parse refs/stackx/backup/$added_id/c4)" = "$(git rev-parse origin/c4)" ]'
+check "the backup holds c3 as it was, and no c4 (it didn't exist)" '[ "$(git rev-parse refs/stackx/backup/$added_id/c3)" = "$mine" ] && ! git rev-parse -q --verify refs/stackx/backup/$added_id/c4 >/dev/null'
 check "pull ran unstack --local then checkout 7" '[ "$(cat "$GH_LOG")" = "$(printf "gh stack unstack --local\ngh stack checkout 7")" ]'
 check "pull says it adds c4, with a backup" 'echo "$out" | grep -qE "^Adding the remote'"'"'s layers c4 to your stack \(gh stack unstack --local; gh stack checkout 7\)\. Backup: [^ ]+$"'
 check "back on c3" '[ "$(git branch --show-current)" = c3 ]'
@@ -364,6 +364,30 @@ shape_run pull --no-fetch
 check "pull exits 3" '[ $rc = 3 ]'
 check "asks about c3" 'echo "$out" | grep -q "^c3: both changed since last sync"'
 check "gh stack not called, nothing changed" '[ ! -s "$GH_LOG" ] && [ "$(git for-each-ref refs/heads refs/stackx/backup)" = "$before" ]'
+step "shape extends, and replaying c4 conflicts: abort leaves the stack as it was (#33)"
+unset STACKX_STACKS_JSON; LABEL=shape-abort; fresh_stack $LABEL; mate_of $LABEL
+git switch -q -c c4 c3; echo c4 >> g1; git commit -qam c4; git push -q origin c4
+cd ../$LABEL; git fetch -q origin; git switch -q c3; echo mine >> g1; git commit -qam "c3: mine, on c4's line"
+export STACKX_STACKS_JSON=$ROOT/$LABEL-stacks.json GH_LOG=$ROOT/$LABEL-gh.log CHECKOUT_JSON=$ROOT/$LABEL-after.json
+stack_json3; stacks_json 7 c1 c2 c3 c4; cp "$STACKX_STACK_JSON" ../$LABEL-before.json
+LAYERS="c1 c2 c3 c4" OUT_JSON=$CHECKOUT_JSON stack_json3
+: > "$GH_LOG"; before=$(git for-each-ref refs/heads)
+shape_run pull --no-fetch
+check "pull exits 3 on the conflict" '[ $rc = 3 ]'
+check "gh stack not called before the replays finish" '[ ! -s "$GH_LOG" ]'
+check "conflict says nothing moved" 'echo "$out" | grep -qxF "Conflict while replaying c4. No branch has moved yet."'
+shape_run pull --abort
+check "abort exits 0" '[ $rc = 0 ]'
+check "abort: stack keeps its old shape, gh stack never called" 'cmp -s "$STACKX_STACK_JSON" ../$LABEL-before.json && [ ! -s "$GH_LOG" ]'
+check "abort: no branch moved or created" '[ "$(git for-each-ref refs/heads)" = "$before" ] && [ "$(git branch --show-current)" = c3 ]'
+shape_run pull --no-fetch
+check "pull again conflicts" '[ $rc = 3 ]'
+printf 'a\nb\nc\nmine\nc4\n' > g1; git add g1
+shape_run pull --continue
+check "continue exits 0" '[ $rc = 0 ]'
+check "continue adds c4 to the stack" '[ "$(cat "$GH_LOG")" = "$(printf "gh stack unstack --local\ngh stack checkout 7")" ]'
+check "continue: back on c3, c4 one commit on it" '[ "$(git branch --show-current)" = c3 ] && [ "$(git rev-list --count c3..c4)" = 1 ]'
+
 cd ../shape-ext; export STACKX_STACKS_JSON=$ROOT/shape-ext-stacks.json GH_LOG=$ROOT/shape-ext-gh.log CHECKOUT_JSON=$ROOT/shape-ext-after.json
 
 step "shapes differ: the remote reorders c2 and c3"
@@ -417,6 +441,71 @@ check "status exits 0" '[ $rc = 0 ]'
 check "warns" 'echo "$out" | grep -q "^warning: couldn'"'"'t check the stack'"'"'s shape on the remote"'
 check "carries on with the local shape" 'echo "$out" | grep -qE " c4$" && ! echo "$out" | grep -q "layers yours lacks"'
 unset PRS STACKX_STACKS_JSON GH_LOG CHECKOUT_LAYERS CHECKOUT_JSON
+
+# A teammate's new top layer c4 sits on c3 from before c1 was squash-merged and GitHub
+# restacked c2/c3 (#32). Its base on trunk would carry old c1..c3 commits: pull must find
+# c3's earlier tip, or refuse. Leaves cwd in $ROOT/$1, with c4 on the remote only.
+off_parent_stack() {
+  unset STACKX_STACKS_JSON; fresh_stack $1; mate_of $1
+  git merge -q --squash c1 >/dev/null; git commit -qm "c1 (#11)"; git push -q origin main
+  oc3=$(git rev-parse c3); oc2=$(git rev-parse c2)
+  git rebase -q --onto main c1 c2; git rebase -q --onto c2 "$oc2" c3; git push -q -f origin c2 c3
+  cd ../$1; git fetch -q origin; git switch -q c3; stack_json3 c1; q $X pull --no-fetch
+  cd ../$1-mate; git switch -q -c c4 "$oc3"; echo c4 >> g1; git commit -qam c4; git push -q origin c4
+  cd ../$1; git fetch -q origin
+  export PRS=1 STACKX_STACKS_JSON=$ROOT/$1-stacks.json GH_LOG=$ROOT/$1-gh.log
+  export CHECKOUT_LAYERS="c2 c3 c4" CHECKOUT_JSON=$ROOT/$1-after.json
+  stack_json3 c1; stacks_json 7 c1 c2 c3 c4
+  LAYERS="c1 c2 c3 c4" OUT_JSON=$CHECKOUT_JSON stack_json3 c1
+  cat > ../$1-prs.json <<'JSON'
+{"data":{"viewer":{"login":"me"},"repository":{
+ "p12":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"main","author":{"login":"me"}},
+ "p13":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"c2","author":{"login":"me"}},
+ "p14":{"additions":4,"deletions":0,"changedFiles":4,"baseRefName":"c3","author":{"login":"alice"}}}}}
+JSON
+  export STACKX_PR_JSON=$ROOT/$1-prs.json
+  : > "$GH_LOG"
+}
+NOT_ON_PARENT="not on parent: c4 doesn't contain c3 on the remote; ask @alice to restack it"
+OFF_REFUSAL="gh stackx: a layer on the remote isn't on its parent, and replaying it from main would carry lower layers' old commits; nothing changed"
+
+step "not on parent: teammate's new c4 on the pre-merge c3; c3's old tip is in my reflogs"
+off_parent_stack offpar
+shape_run status --no-fetch
+check "status exits 0" '[ $rc = 0 ]'
+check "status doesn't flag c4: pull can place it on c3's old tip" '! echo "$out" | grep -q "^not on parent"'
+shape_run pull --no-fetch
+check "pull exits 0" '[ $rc = 0 ]'
+check "replays c4's one commit from c3's old tip" 'echo "$out" | grep -qE "^Replaying c4 \(remote copy, 1 commits\) onto "'
+check "c4 is its one commit on c3" '[ "$(git rev-list --count c3..c4)" = 1 ] && git merge-base --is-ancestor c3 c4'
+check "c4 has no old c1 commit" '! git log --format=%s main..c4 | grep -qx c1'
+
+step "not on parent, and c3's old tip is nowhere: pull refuses before changing anything"
+off_parent_stack offpar-gone
+git reflog expire --expire=now --all
+git for-each-ref --format='delete %(refname)' refs/stackx/backup refs/stackx/synced refs/stackx/synced-base | git update-ref --stdin
+before=$(git for-each-ref refs/heads)
+shape_run status --no-fetch
+check "status flags c4 as not on parent, naming its owner" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
+shape_run pull --no-fetch
+check "pull exits 1" '[ $rc = 1 ]'
+check "pull names c4 not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
+check "pull says it won't replay from trunk" 'echo "$out" | grep -qxF "$OFF_REFUSAL"'
+check "nothing replayed, moved or imported" '[ "$(git for-each-ref refs/heads)" = "$before" ] && [ ! -s "$GH_LOG" ] && ! echo "$out" | grep -q "^Replaying"'
+
+step "not on parent, c4 already in my stack and in sync: status records no sync point, pull refuses"
+off_parent_stack offpar-insync
+git branch -q c4 origin/c4; git reflog expire --expire=now --all
+git for-each-ref --format='delete %(refname)' refs/stackx/backup refs/stackx/synced refs/stackx/synced-base | git update-ref --stdin
+LAYERS="c1 c2 c3 c4" stack_json3 c1
+before=$(git for-each-ref refs/heads)
+shape_run status --no-fetch
+check "status flags in-sync c4 as not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
+check "status records no sync point for c4" '! git rev-parse -q --verify refs/stackx/synced-base/c4 >/dev/null'
+shape_run pull --no-fetch
+check "pull exits 1, after status" '[ $rc = 1 ] && echo "$out" | grep -qxF "$OFF_REFUSAL"'
+check "nothing replayed or moved" '[ "$(git for-each-ref refs/heads)" = "$before" ] && ! echo "$out" | grep -q "^Replaying"'
+unset PRS STACKX_STACKS_JSON STACKX_PR_JSON GH_LOG CHECKOUT_LAYERS CHECKOUT_JSON
 
 # ---------------------------------------------------------------- real gh-stack output
 # test/fixtures/gh-stack-view/ holds sanitised `gh stack view --json` output from gh-stack
