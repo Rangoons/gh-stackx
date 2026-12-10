@@ -16,5 +16,9 @@ func statusCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&opt.NoFetch, "no-fetch", false, "use the remote-tracking refs as they are")
+	c.Flags().BoolVar(&opt.Proto, "proto", false, "PROTOTYPE: switch between status layouts")
+	c.Flags().BoolVar(&opt.Demo, "demo", false, "PROTOTYPE: use a demo stack with every state")
+	_ = c.Flags().MarkHidden("proto")
+	_ = c.Flags().MarkHidden("demo")
 	return c
 }

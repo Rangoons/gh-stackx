@@ -47,6 +47,8 @@ type Options struct {
 	Allow     []string
 	AllowSize []string
 	BackupID  string
+	Proto     bool // PROTOTYPE
+	Demo      bool // PROTOTYPE
 }
 
 // Layer is one branch of the stack and what stackx learned about it.

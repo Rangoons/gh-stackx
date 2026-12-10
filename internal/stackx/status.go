@@ -64,6 +64,9 @@ func (a *App) printTable() {
 
 // Status compares every layer with GitHub and says what pull and push would do.
 func (a *App) Status() error {
+	if a.Opt.Proto && a.Opt.Demo { // PROTOTYPE
+		return a.protoStatus(true)
+	}
 	if err := a.resolveRemote(); err != nil {
 		return err
 	}
@@ -80,6 +83,9 @@ func (a *App) Status() error {
 		return err
 	}
 	a.loadPRs()
+	if a.Opt.Proto { // PROTOTYPE
+		return a.protoStatus(false)
+	}
 	a.printf("trunk %s, remote %s\n", a.trunk, a.remote)
 	a.printTable()
 	a.println()
