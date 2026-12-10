@@ -6,15 +6,11 @@ stackx reads `gh stack view --json` and owns only its own state (below). gh-stac
 
 Requires git 2.38+ and `gh` with `github/gh-stack` installed.
 
-## Status: Go port in progress
+## Status
 
-stackx began as a bash script, kept in the author's dotfiles at `claude/.claude/skills/gh-stackx/gh-stackx`. The port proceeds in stages, each checked before the next:
+stackx began as a bash script, kept in the author's dotfiles at `claude/.claude/skills/gh-stackx/gh-stackx`. The Go port is done: same commands, flags, exit codes, output and state, checked line for line against the bash script.
 
-1. **Port**: identical commands, flags, exit codes, output and state. `test/run.sh` is the acceptance test; the port is done when it passes against the Go binary and its output matches the bash script's, once SHAs, backup ids and temp paths are normalised.
-2. **Look**: Lip Gloss output, and `status --json` for the skill to read.
-3. **Speed**: run `git fetch`, `gh stack view` and the PR query concurrently; cache range-diff and diffstat results by SHA.
-
-Keep stage 1 a faithful port: behaviour changes wait for their own stage, so a failing test always means a porting bug.
+Work now follows `docs/SPEC.md`. Stage 1 ships the port and adds behaviour the bash script lacks: push names the PR owner when it isn't you, push refuses while out of sync, the remote's shape is checked through the stacks API (pull adds layers added on the remote), and bug 2 (#10, range-diff pairing) is fixed. Stage 2 restyles the output, so bash parity retires there and golden-output tests take its place.
 
 ## Build and test
 
@@ -27,12 +23,20 @@ bash test/run.sh            # sandbox scenarios; exits 1 if a check fails
 
 Install locally: `gh extension remove stackx; gh extension install .` (the bash version may already hold the name).
 
-`test/run.sh` builds throwaway repos with a bare "GitHub" remote and fakes gh through two env hooks, which tests may use and production code must keep honouring:
+`test/run.sh` builds throwaway repos with a bare "GitHub" remote and fakes gh through four env hooks, which tests may use and production code must keep honouring:
 
 - `STACKX_STACK_JSON=<file>`: read this instead of `gh stack view --json`.
 - `STACKX_NO_GH=1`: skip the GitHub PR query.
+- `STACKX_PR_JSON=<file>`: read this as the PR query's response (`{"data":{"viewer":{"login":...},"repository":{"p<N>":{additions deletions changedFiles baseRefName author{login}}}}}`) instead of calling `gh api graphql`; takes precedence over `STACKX_NO_GH`. A missing file acts as a failed query.
+- `STACKX_STACKS_JSON=<file>`: read this as the stacks API response (`GET repos/{owner}/{repo}/stacks?pull_request=<n>`: `[{"number":7,"pull_requests":[{"number":11,"merged_at":null,"head":{"ref":"c1","sha":"..."}},...]}]`, bottom first) instead of calling `gh api`; takes precedence over `STACKX_NO_GH`, which otherwise skips the shape check. A missing file acts as a failed call.
+
+The gh-stack commands stackx runs itself (`gh stack unstack --local` and `gh stack checkout <n>` when pull adds layers from the remote) go to a stub `gh` on `PATH` in the shape scenarios: it logs its arguments to `$GH_LOG` and, on checkout, creates the layers in `$CHECKOUT_LAYERS`, copies `$CHECKOUT_JSON` over `$STACKX_STACK_JSON` and switches to the top layer, as gh-stack does.
 
 New behaviour gets a scenario in `test/run.sh` with `check` assertions, plus Go unit tests for pure logic (range-diff and shortstat parsing, base selection). Tests use real git in `t.TempDir()` repos, not mocks: the logic under test is git's answer.
+
+## Releasing
+
+Push a `v*` tag on `main` (e.g. `git tag v0.3.0 && git push origin v0.3.0`). `.github/workflows/release.yml` runs `cli/gh-extension-precompile`, which cross-compiles the binaries `gh extension install Rangoons/gh-stackx` downloads, attaches them to a GitHub release, and stamps `cmd.version` with the tag minus its `v`. The `version` in `cmd/root.go` is only the fallback for local builds; bump it with the tag.
 
 ## Layout
 
@@ -45,6 +49,8 @@ A Claude skill drives stackx (in the dotfiles, `claude/.claude/skills/gh-stackx/
 - **Exit codes**: 0 ok, 1 error, 3 pull needs `--keep`/`--take` or a rebase conflict is waiting, 4 push blocked by a guard. These differ from gh-stack's codes on purpose; keep them.
 - **No terminal means no change**: `push`, `prune` and `restore` without `--yes` and without a terminal print the plan, change nothing, and exit 0.
 - **Plain output when piped**: colour and styling only on a terminal, and never when `NO_COLOR` is set.
+
+- **New in stage 1, for the skill to learn** (SKILL.md is updated by #17): push exits 4 with `out of sync: <branch> (<reason>)` lines while pull would move a branch; when the shapes differ, pull exits 1 and push exits 4 with "the remote's stack differs from yours: run gh stack sync"; push prints `Not your PR: ...` and `owner unknown: ...` lines above its confirmation; pull prints "Adding the remote's layers ..." when it adds layers added on the remote.
 
 When a command, flag, exit code or output line the skill quotes changes, update `SKILL.md` in the same change.
 
@@ -66,7 +72,9 @@ Every change preserves these; each exists because a shared stack punishes its ab
 - **Pull moves branches all or nothing.** Replays run detached; branch refs move in one `git update-ref --stdin` transaction only after every replay succeeds, after a backup. A conflict pauses with no branch moved.
 - **Pull never rebases onto trunk.** Taking trunk is the user's `gh stack rebase`.
 - **Push is atomic and leased per branch**: `git push --atomic` with `--force-with-lease=refs/heads/<b>:<GitHub sha just fetched>`, pushing only layers that differ from GitHub.
+- **Push refuses while out of sync (exit 4)**: when pull would move any branch (a layer behind, restacked, changed on the remote, or remote-only), push prints `out of sync: <branch> (<reason>)` per layer and stops with "the remote has changes you haven't pulled: run gh stackx pull". No flag overrides it. One rule (`outOfSyncReason`) feeds both this and status's "Next: gh stackx pull".
 - **Push blocks (exit 4)** when it would drop commits or edits GitHub has and local lacks, or when a PR's diff would grow far past its current size. `--allow` / `--allow-size` override per branch.
+- **The remote's shape**: status, pull and push read it from the stacks API (one call, `loadShape`). Unsubmitted local layers and merged layers don't count in the comparison. When it extends yours, the extra layers are remote-only; pull plans and checks with them as remote-only, and only once it is going ahead adds them with `gh stack unstack --local` + `gh stack checkout <n>` after a backup (the pull's one backup), then pulls as usual; when the shapes differ, pull and push refuse and point to `gh stack sync`. Never write gh-stack's stack file, never run `gh stack sync` (it rebases and pushes). A failed call warns and carries on with the local shape.
 - **Branches checked out in another worktree stay put.**
 
 ## Non-obvious things

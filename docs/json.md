@@ -33,7 +33,7 @@ Words follow [GLOSSARY.md](../GLOSSARY.md). Keys are camelCase; values that name
   "next": "decide",
   "shape": "same",
   "layers": [],
-  "warnings": ["owner unknown: couldn't reach GitHub"]
+  "warnings": ["owner unknown: couldn't reach the remote"]
 }
 ```
 

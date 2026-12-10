@@ -145,7 +145,11 @@ func (a *App) finalizePull(ps *pullState) error {
 		}
 	}
 	if moved > 0 {
-		a.newBackup(backup)
+		if a.backupID != "" {
+			a.addToBackup(backup) // this pull's backup, begun when it added the remote's layers
+		} else {
+			a.newBackup(backup)
+		}
 		if cur, _ := a.Git.Run("symbolic-ref", "-q", "--short", "HEAD"); curMoves && cur == ps.orig {
 			a.Git.Run("switch", "--quiet", "--detach")
 		}
@@ -227,6 +231,17 @@ func (a *App) Pull() error {
 	if err := a.fetch(); err != nil {
 		return err
 	}
+	// Plan and check against the remote's shape before changing anything: its
+	// extra layers stay remote-only until importShape adds them, once the pull
+	// is sure to go ahead.
+	a.loadShape()
+	if a.shape.cmp == shapeDiffers {
+		a.printShapesDiffer()
+		return die(shapesDifferMsg)
+	}
+	if err := a.checkImport(); err != nil {
+		return err
+	}
 	if err := a.classifyAll(); err != nil {
 		return err
 	}
@@ -250,20 +265,7 @@ func (a *App) Pull() error {
 		}
 		return dieCode(3, "decide each layer above with --keep <branch> or --take <branch>; nothing changed")
 	}
-	ps := &pullState{orig: a.current}
-	for _, ly := range a.layers {
-		if ly.Src == "skip" {
-			continue
-		}
-		if len(ps.entries) == 0 {
-			ps.bottom = ly.RB
-			if ps.bottom == "" {
-				ps.bottom = ly.LB
-			}
-		}
-		ps.entries = append(ps.entries, pEntry{Name: ly.Name, Orig: ly.L, Src: ly.Src,
-			LB: ly.LB, L: ly.L, RB: ly.RB, R: ly.R, Remote: ly.R})
-	}
+	ps := a.pullPlan()
 	if len(ps.entries) == 0 {
 		a.println("Nothing to pull.")
 		return nil
@@ -278,6 +280,25 @@ func (a *App) Pull() error {
 			return die("%s is checked out in another worktree", e.Name)
 		}
 	}
+	if a.shape.cmp == shapeExtends {
+		if err := a.importShape(); err != nil {
+			return err
+		}
+		// The added layers now have local branches: plan again from the stack as it is.
+		if err := a.loadStack(); err != nil {
+			return err
+		}
+		if err := a.classifyAll(); err != nil {
+			return err
+		}
+		if err := a.decideAll(); err != nil {
+			return err
+		}
+		if a.needAsk {
+			return dieCode(3, "after adding the remote's layers a layer needs --keep or --take: run gh stackx pull again")
+		}
+		ps = a.pullPlan()
+	}
 	if err := a.saveState(ps); err != nil {
 		return err
 	}
@@ -288,6 +309,25 @@ func (a *App) Pull() error {
 		return err
 	}
 	return a.reportAfterPull()
+}
+
+// pullPlan lists the layers pull replays, in stack order, from decideAll's choices.
+func (a *App) pullPlan() *pullState {
+	ps := &pullState{orig: a.current}
+	for _, ly := range a.layers {
+		if ly.Src == "skip" {
+			continue
+		}
+		if len(ps.entries) == 0 {
+			ps.bottom = ly.RB
+			if ps.bottom == "" {
+				ps.bottom = ly.LB
+			}
+		}
+		ps.entries = append(ps.entries, pEntry{Name: ly.Name, Orig: ly.L, Src: ly.Src,
+			LB: ly.LB, L: ly.L, RB: ly.RB, R: ly.R, Remote: ly.R})
+	}
+	return ps
 }
 
 func (a *App) pullContinue() error {

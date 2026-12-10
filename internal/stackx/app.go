@@ -70,6 +70,8 @@ type Layer struct {
 	PR     Stat // PR diff size on GitHub now
 	PRBase string
 	PRAuth string
+
+	Extra bool // only in the remote's shape: added on the remote, not pulled yet
 }
 
 // App holds one run's state.
@@ -93,6 +95,11 @@ type App struct {
 	fullBases bool
 	needAsk   bool
 	backupID  string
+	viewer    string // login gh is signed in as, from the PR query
+	prsFailed bool   // the PR query failed, so owners are unknown
+
+	prsLoaded bool // the PR query answered, so a PR missing from it has an unknown owner
+	shape     remoteShape
 }
 
 // New prepares an App for the repository at dir.
@@ -341,6 +348,21 @@ func (a *App) classifyAll() error {
 		n := ly.Name
 		ly.L = a.ref("refs/heads/" + n)
 		ly.R = a.ref("refs/remotes/" + a.remote + "/" + n)
+		if ly.Extra {
+			// Not in your stack yet, whatever branches exist: always remote-only.
+			ly.L = ""
+			if ly.R == "" {
+				ly.R = ly.JHead
+			}
+			// git errors on a missing object would read as "no commits": refuse instead.
+			if _, err := a.Git.Run("cat-file", "-e", ly.R+"^{commit}"); err != nil {
+				how := "git fetch " + a.remote
+				if a.Opt.NoFetch {
+					how = "run without --no-fetch"
+				}
+				return die("the remote's layer %s (%s) isn't fetched: %s", n, short(ly.R), how)
+			}
+		}
 		ly.Par = a.parentOf(i)
 		ly.LB, ly.RB, ly.Cls, ly.Src, ly.Why = "", "", "", "", ""
 		ly.Mod, ly.LO, ly.RO = 0, 0, 0

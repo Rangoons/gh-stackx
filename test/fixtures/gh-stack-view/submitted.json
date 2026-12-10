@@ -1,0 +1,48 @@
+{
+  "trunk": "main",
+  "currentBranch": "b3",
+  "branches": [
+    {
+      "name": "b1",
+      "head": "bd9fc5852806c759caf685b37fa8c4636a108afc",
+      "base": "356e5fe437aa36e1f36cacaa793788619b89f5e3",
+      "isCurrent": false,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false,
+      "pr": {
+        "number": 1,
+        "url": "https://github.com/octo-org/scratch/pull/1",
+        "state": "OPEN"
+      }
+    },
+    {
+      "name": "b2",
+      "head": "118e84d7adce56ff4f9065cfd7d5728fd469b6f9",
+      "base": "bd9fc5852806c759caf685b37fa8c4636a108afc",
+      "isCurrent": false,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false,
+      "pr": {
+        "number": 2,
+        "url": "https://github.com/octo-org/scratch/pull/2",
+        "state": "OPEN"
+      }
+    },
+    {
+      "name": "b3",
+      "head": "8211910e1405e47b7e774ee054a2566aee5fd750",
+      "base": "118e84d7adce56ff4f9065cfd7d5728fd469b6f9",
+      "isCurrent": true,
+      "isMerged": false,
+      "isQueued": false,
+      "needsRebase": false,
+      "pr": {
+        "number": 3,
+        "url": "https://github.com/octo-org/scratch/pull/3",
+        "state": "OPEN"
+      }
+    }
+  ]
+}

@@ -34,16 +34,9 @@ func (a *App) backupIDs() []string {
 // entries are name, sha pairs; an empty sha is skipped.
 func (a *App) newBackup(entries [][2]string) {
 	a.backupID = fmt.Sprintf("%s-%d", time.Now().Format("20060102-150405"), os.Getpid())
-	var in strings.Builder
-	for _, e := range entries {
-		if e[1] != "" {
-			fmt.Fprintf(&in, "update refs/stackx/backup/%s/%s %s\n", a.backupID, e[0], e[1])
-		}
-	}
-	if in.Len() == 0 {
+	if !a.addToBackup(entries) {
 		return
 	}
-	a.Git.RunInput(in.String(), "update-ref", "--stdin")
 	ids := a.backupIDs()
 	if len(ids) <= keepBackups {
 		return
@@ -54,6 +47,22 @@ func (a *App) newBackup(entries [][2]string) {
 		del.WriteString(out + "\n")
 	}
 	a.Git.RunInput(del.String(), "update-ref", "--stdin")
+}
+
+// addToBackup saves branch tips under the current backup id, so one backup
+// covers every ref a command moves. It reports whether it saved any.
+func (a *App) addToBackup(entries [][2]string) bool {
+	var in strings.Builder
+	for _, e := range entries {
+		if e[1] != "" {
+			fmt.Fprintf(&in, "update refs/stackx/backup/%s/%s %s\n", a.backupID, e[0], e[1])
+		}
+	}
+	if in.Len() == 0 {
+		return false
+	}
+	a.Git.RunInput(in.String(), "update-ref", "--stdin")
+	return true
 }
 
 // otherWorktreeBranches lists branches checked out in other worktrees: those

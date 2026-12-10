@@ -1,6 +1,9 @@
 package stackx
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 func (a *App) drift(ly *Layer) string {
 	switch ly.Cls {
@@ -73,6 +76,7 @@ func (a *App) Status() error {
 	if err := a.fetch(); err != nil {
 		return err
 	}
+	a.loadShape()
 	if err := a.classifyAll(); err != nil {
 		return err
 	}
@@ -86,11 +90,7 @@ func (a *App) Status() error {
 
 	pullNeeded, pushNeeded, prunable := false, false, false
 	for _, ly := range a.layers {
-		switch ly.Src {
-		case "remote", "ask":
-			pullNeeded = true
-		}
-		if ly.Src == "same" && ly.Cls == "restacked" {
+		if outOfSyncReason(ly) != "" {
 			pullNeeded = true
 		}
 		if ly.Src == "local" && ly.L != ly.R {
@@ -131,7 +131,15 @@ func (a *App) Status() error {
 			}
 		}
 	}
+	switch a.shape.cmp {
+	case shapeExtends:
+		a.printf("The remote's stack has layers yours lacks: %s.\n", strings.Join(a.extraNames(), ", "))
+	case shapeDiffers:
+		a.printShapesDiffer()
+	}
 	switch {
+	case a.shape.cmp == shapeDiffers:
+		a.println("Next: gh stack sync (gh stackx pull and push refuse while the shapes differ)")
 	case pullNeeded:
 		a.println("Next: gh stackx pull")
 	case pushNeeded:
