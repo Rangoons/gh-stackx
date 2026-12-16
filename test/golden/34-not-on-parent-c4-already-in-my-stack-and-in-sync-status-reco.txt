@@ -1,22 +1,22 @@
-========== not on parent, c4 already in my stack and in sync: status records no sync point, pull refuses
+========== not on parent, c4 already in my stack and in sync: status records no last sync, pull refuses
 trunk main, remote origin
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
-#11      -                merged          prunable             -            -                  -                  c1
-#12      me               in-sync         =                    -            1f +1 -0           -                  c2
-#13      me               in-sync         =                    -            1f +1 -0           -                  c3
-#14      alice            in-sync         =                    -            4f +4 -0           -                  c4
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+#11      -                merged          prunable             no change    -                  -                  c1
+#12      me               in sync         =                    no change    1f +1 -0           -                  c2
+#13      me               in sync         =                    no change    1f +1 -0           -                  c3
+#14      alice            in sync         =                    no change    4f +4 -0           -                  c4
 
 Local main is behind origin/main by 1 commit(s): git fetch origin main:main
 not on parent: c4 doesn't contain c3 on the remote; ask @alice to restack it
-Local matches GitHub.
+Local matches the remote.
 Merged branches still exist locally: gh stackx prune
-ok: status flags in-sync c4 as not on parent
-ok: status records no sync point for c4
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
-#11      -                merged          prunable             -            -                  -                  c1
-#12      me               in-sync         =                    -            1f +1 -0           -                  c2
-#13      me               in-sync         =                    -            1f +1 -0           -                  c3
-#14      alice            in-sync         =                    -            4f +4 -0           -                  c4
+ok: status flags c4, in sync, as not on parent
+ok: status records no last sync for c4
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+#11      -                merged          prunable             no change    -                  -                  c1
+#12      me               in sync         =                    no change    1f +1 -0           -                  c2
+#13      me               in sync         =                    no change    1f +1 -0           -                  c3
+#14      alice            in sync         =                    no change    4f +4 -0           -                  c4
 
 not on parent: c4 doesn't contain c3 on the remote; ask @alice to restack it
 gh stackx: a layer on the remote isn't on its parent, and replaying it from main would carry lower layers' old commits; nothing changed

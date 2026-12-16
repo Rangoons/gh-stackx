@@ -1,7 +1,7 @@
 ========== conflict path: teammate edits b2 on the same line my new b3 commit touches
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
--        -                merged          prunable             -            -                  -                  b1
--        -                behind          +1 GitHub            take GitHub  -                  1f +1 -0           b2
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             no change    -                  -                  b1
+-        -                behind          +1 remote            take remote  -                  1f +1 -0           b2
 -        -                ahead           +1 local             keep local   -                  2f +4 -2           b3
 -        -                restacked       same, rebased        keep local   -                  1f +1 -0           b4
 -        -                restacked       same, rebased        keep local   -                  1f +2 -0           b5

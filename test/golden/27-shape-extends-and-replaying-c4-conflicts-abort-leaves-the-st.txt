@@ -1,9 +1,9 @@
 ========== shape extends, and replaying c4 conflicts: abort leaves the stack as it was (#33)
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
-#11      -                in-sync         =                    -            -                  -                  c1
-#12      -                in-sync         =                    -            -                  -                  c2
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+#11      -                in sync         =                    no change    -                  -                  c1
+#12      -                in sync         =                    no change    -                  -                  c2
 #13      -                ahead           +1 local             keep local   -                  2f +2 -0           c3
-#14      -                remote-only     not local            take GitHub  -                  -                  c4
+#14      -                remote-only     not local            take remote  -                  -                  c4
 
 Replaying c4 (remote copy, 1 commits) onto <sha>
 Auto-merging g1
@@ -21,11 +21,11 @@ Pull aborted; no branch was moved.
 ok: abort exits 0
 ok: abort: stack keeps its old shape, gh stack never called
 ok: abort: no branch moved or created
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
-#11      -                in-sync         =                    -            -                  -                  c1
-#12      -                in-sync         =                    -            -                  -                  c2
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+#11      -                in sync         =                    no change    -                  -                  c1
+#12      -                in sync         =                    no change    -                  -                  c2
 #13      -                ahead           +1 local             keep local   -                  2f +2 -0           c3
-#14      -                remote-only     not local            take GitHub  -                  -                  c4
+#14      -                remote-only     not local            take remote  -                  -                  c4
 
 Replaying c4 (remote copy, 1 commits) onto <sha>
 Auto-merging g1
@@ -40,9 +40,9 @@ ok: pull again conflicts
 Adding the remote's layers c4 to your stack (gh stack unstack --local; gh stack checkout 7). Backup: <backup-id>
 Moved 1 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
 
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
-#11      -                in-sync         =                    -            -                  -                  c1
-#12      -                in-sync         =                    -            -                  -                  c2
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+#11      -                in sync         =                    no change    -                  -                  c1
+#12      -                in sync         =                    no change    -                  -                  c2
 #13      -                ahead           +1 local             keep local   -                  2f +2 -0           c3
 #14      -                diverged        1 edited, +0/+0      keep local   -                  1f +1 -1           c4
 ok: continue exits 0

@@ -3,25 +3,32 @@ package stackx
 import (
 	"fmt"
 	"strings"
+
+	"github.com/Rangoons/gh-stackx/internal/theme"
 )
 
-func (a *App) drift(ly *Layer) string {
-	switch ly.Cls {
-	case "in-sync":
+// vsRemote is how a layer differs from the remote, for status's "vs remote" column.
+func vsRemote(ly *Layer) string {
+	rebased := ""
+	if ly.Rebased {
+		rebased = ", rebased"
+	}
+	switch ly.State {
+	case theme.InSync:
 		return "="
-	case "ahead", "local-commits":
-		return fmt.Sprintf("+%d local", ly.LO)
-	case "behind", "remote-commits":
-		return fmt.Sprintf("+%d GitHub", ly.RO)
-	case "restacked":
+	case theme.Ahead:
+		return fmt.Sprintf("+%d local%s", ly.LO, rebased)
+	case theme.Behind:
+		return fmt.Sprintf("+%d remote%s", ly.RO, rebased)
+	case theme.Restacked:
 		return "same, rebased"
-	case "diverged":
+	case theme.Diverged:
 		return fmt.Sprintf("%d edited, +%d/+%d", ly.Mod, ly.LO, ly.RO)
-	case "new":
-		return "not on GitHub"
-	case "remote-only":
+	case theme.New:
+		return "not on the remote"
+	case theme.RemoteOnly:
 		return "not local"
-	case "merged":
+	case theme.Merged:
 		if ly.L != "" {
 			return "prunable"
 		}
@@ -46,16 +53,19 @@ func (a *App) notOnParent(ly *Layer) string {
 	return sprintf("not on parent: %s doesn't contain %s on the remote; %s", ly.Name, a.layers[ly.Par].Name, who)
 }
 
-func pullWord(src string) string {
-	switch src {
-	case "local":
+// pullWord is the pull choice (GLOSSARY.md) decideAll made for a layer. Any
+// other layer pull moves takes the remote's copy, by the rule push refuses on: a
+// layer restacked on the remote has the same changes, but its branch moves.
+func pullWord(ly *Layer) string {
+	switch {
+	case ly.Src == "ask":
+		return "decide"
+	case ly.Src == "local":
 		return "keep local"
-	case "remote":
-		return "take GitHub"
-	case "ask":
-		return "DECIDE"
+	case outOfSyncReason(ly) != "":
+		return "take remote"
 	}
-	return "-"
+	return "no change"
 }
 
 func dash(s string) string {
@@ -68,21 +78,21 @@ func dash(s string) string {
 const tableRow = "%-8s %-16s %-15s %-20s %-12s %-18s %-18s %s\n"
 
 func (a *App) printTable() {
-	a.printf(tableRow, "PR", "author", "state", "vs GitHub", "pull", "PR diff now", "if pushed", "branch")
+	a.printf(tableRow, "PR", "author", "state", "vs remote", "pull", "PR diff now", "if pushed", "branch")
 	for i, ly := range a.layers {
 		pr := "-"
 		if ly.PRNum != "" {
 			pr = "#" + ly.PRNum
 		}
 		ifp := "-"
-		if ly.Cls != "merged" && ly.L != "" && ly.L != ly.R {
+		if ly.State != theme.Merged && ly.L != "" && ly.L != ly.R {
 			ifp = a.Git.PRStat(a.pushedParent(i), ly.L).String()
 		}
-		a.printf(tableRow, pr, dash(ly.PRAuth), ly.Cls, a.drift(ly), pullWord(ly.Src), ly.PR, ifp, ly.Name)
+		a.printf(tableRow, pr, dash(ly.PRAuth), a.styles().Word(ly.State), vsRemote(ly), pullWord(ly), ly.PR, ifp, ly.Name)
 	}
 }
 
-// Status compares every layer with GitHub and says what pull and push would do.
+// Status compares every layer with the remote and says what pull and push would do.
 func (a *App) Status() error {
 	if err := a.resolveRemote(); err != nil {
 		return err
@@ -113,7 +123,7 @@ func (a *App) Status() error {
 		if ly.Src == "local" && ly.L != ly.R {
 			pushNeeded = true
 		}
-		if ly.Cls == "merged" && ly.L != "" {
+		if ly.State == theme.Merged && ly.L != "" {
 			prunable = true
 		}
 	}
@@ -124,7 +134,7 @@ func (a *App) Status() error {
 		}
 	}
 	for _, ly := range a.layers {
-		if ly.Cls == "merged" {
+		if ly.State == theme.Merged {
 			continue
 		}
 		bt := ly.R
@@ -143,9 +153,9 @@ func (a *App) Status() error {
 		}
 	}
 	if a.needAsk {
-		a.println("DECIDE: these layers changed on both sides. Compare with")
-		a.printf("  git range-diff <github-base>..%s/<branch> <local-base>..<branch>\n", a.remote)
-		a.println("then run pull with --keep <branch> (local wins) or --take <branch> (GitHub wins):")
+		a.println("Decide: these layers changed on both sides. Compare with")
+		a.printf("  git range-diff <remote-base>..%s/<branch> <local-base>..<branch>\n", a.remote)
+		a.println("then run pull with --keep <branch> (local wins) or --take <branch> (remote wins):")
 		for _, ly := range a.layers {
 			if ly.Src == "ask" {
 				a.printf("  %s: %s; range-diff %s..%s %s..%s\n", ly.Name, ly.Why,
@@ -167,7 +177,7 @@ func (a *App) Status() error {
 	case pushNeeded:
 		a.println("Next: gh stackx push")
 	default:
-		a.println("Local matches GitHub.")
+		a.println("Local matches the remote.")
 	}
 	if prunable {
 		a.println("Merged branches still exist locally: gh stackx prune")

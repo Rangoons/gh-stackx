@@ -98,7 +98,7 @@ func (g *Git) Count(rng string) int {
 }
 
 // RDCounts compares two layers commit by commit with git range-diff.
-// Side 1 is GitHub's layer, side 2 the local one.
+// Side 1 is the remote's layer, side 2 the local one.
 type RDCounts struct {
 	Same, Changed, LocalOnly, RemoteOnly int
 }

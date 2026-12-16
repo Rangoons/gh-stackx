@@ -99,7 +99,7 @@ func (a *App) loadPRs() {
 			Repository map[string]*prInfo `json:"repository"`
 		} `json:"data"`
 	}
-	if !a.ghAPI(hook, "could not read PR sizes from the remote", func(owner, repo string) []string {
+	if !a.ghAPI(hook, "could not read PR sizes from GitHub", func(owner, repo string) []string {
 		return []string{"graphql",
 			"-f", "query=query($o: String!, $n: String!) { viewer { login } repository(owner: $o, name: $n) {" + q.String() + " } }",
 			"-f", "o=" + owner, "-f", "n=" + repo}

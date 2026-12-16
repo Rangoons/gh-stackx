@@ -1,11 +1,11 @@
 ========== shape: an unsubmitted local layer on top doesn't count
 trunk main, remote origin
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
-#11      -                in-sync         =                    -            -                  -                  c1
-#12      -                in-sync         =                    -            -                  -                  c2
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+#11      -                in sync         =                    no change    -                  -                  c1
+#12      -                in sync         =                    no change    -                  -                  c2
 #13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
 #14      -                restacked       same, rebased        keep local   -                  1f +1 -0           c4
--        -                new             not on GitHub        keep local   -                  1f +1 -0           c5
+-        -                new             not on the remote    keep local   -                  1f +1 -0           c5
 
 Next: gh stackx push
 ok: status exits 0

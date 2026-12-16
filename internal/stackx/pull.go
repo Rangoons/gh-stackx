@@ -182,7 +182,7 @@ func (a *App) finalizePull(ps *pullState) error {
 	if _, err := a.Git.Run("switch", "--quiet", ps.orig); err != nil {
 		a.warn("could not switch back to %s", ps.orig)
 	}
-	// Layers kept local have now absorbed GitHub's copy: record it so push and later pulls know.
+	// Layers kept local have now absorbed the remote's copy: record it so push and later pulls know.
 	for _, e := range ps.entries {
 		if e.R != "" && e.RB != "" {
 			a.recordSynced(e.Name, e.R, e.RB)
@@ -219,7 +219,7 @@ func (a *App) reportAfterPull() error {
 	return nil
 }
 
-// Pull makes local match GitHub but keeps layers that hold unpushed local work.
+// Pull makes local match the remote but keeps layers that hold unpushed local work.
 func (a *App) Pull() error {
 	if a.Opt.Abort {
 		ps, err := a.loadState()

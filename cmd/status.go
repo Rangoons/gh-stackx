@@ -9,7 +9,7 @@ func statusCmd() *cobra.Command {
 	var opt stackx.Options
 	c := &cobra.Command{
 		Use:   "status",
-		Short: "Compare every layer with GitHub; show what pull and push would do",
+		Short: "Compare every layer with the remote; show what pull and push would do",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return run(opt, (*stackx.App).Status)

@@ -144,11 +144,19 @@ stack_json b1
 git fetch -q origin
 
 step "status after teammate restack + my local work"
-$X status --no-fetch || true
+out=$($X status --no-fetch 2>&1 || true); echo "$out"
+check "b2 restacked on the remote: pull takes the remote" 'echo "$out" | grep -qE "^- +- +restacked +same, rebased +take remote .* b2$"'
+check "b3 ahead, rebased: pull keeps local" 'echo "$out" | grep -qE "^- +- +ahead +\+1 local, rebased +keep local .* b3$"'
+check "header says vs remote" 'echo "$out" | grep -qE "^PR +author +state +vs remote +pull "'
 
-step "no sync record for b4 -> pull must ask (expect exit 3)"
+step "no last sync for b4 -> pull must ask (expect exit 3)"
 git update-ref -d refs/stackx/synced/b4; git update-ref -d refs/stackx/synced-base/b4
-set +e; $X pull --no-fetch; echo "exit=$?"; set -e
+out=$($X status --no-fetch 2>&1 || true); echo "$out"
+check "status: decide block" 'echo "$out" | grep -qxF "Decide: these layers changed on both sides. Compare with" && echo "$out" | grep -qF "(local wins) or --take <branch> (remote wins):"'
+check "status: b4 has no last sync" 'echo "$out" | grep -qE "^  b4: no last sync; range-diff "'
+set +e; out=$($X pull --no-fetch 2>&1); rc=$?; set -e; echo "$out"; echo "exit=$rc"
+check "pull: b4 is decide" 'echo "$out" | grep -qE "^- +- +diverged +1 edited, \+0/\+0 +decide .* b4$"'
+check "pull: b4 has no last sync" 'echo "$out" | grep -qE "^b4: no last sync\. Compare: git range-diff "'
 git branch --show-current; git log --oneline -1 b3
 
 step "pull --keep b4"
@@ -177,7 +185,8 @@ git fetch -q origin
 set +e; $X push --no-fetch --yes; echo "exit=$?"; set -e
 
 step "pull (should take teammate's b5 and replay it onto my b4)"
-$X pull --no-fetch
+out=$($X pull --no-fetch 2>&1); echo "$out"
+check "b5 behind, rebased: pull takes the remote" 'echo "$out" | grep -qE "^- +- +behind +\+1 remote, rebased +take remote .* b5$"'
 git log --oneline -3 b5
 step "push --yes after pull"
 $X push --no-fetch --yes
@@ -258,7 +267,7 @@ git switch -q c2; printf 'a\nb\nc\nc2 v2 amended\n' > g2; git commit -q --amend 
 cd ../amend; git fetch -q origin; stack_json3
 set +e; $X pull --no-fetch; rc=$?; set -e
 check "pull exits 0" '[ $rc = 0 ]'
-check "c2 is GitHub's amended copy" '[ "$(git rev-parse c2)" = "$(git rev-parse origin/c2)" ]'
+check "c2 is the remote's amended copy" '[ "$(git rev-parse c2)" = "$(git rev-parse origin/c2)" ]'
 check "c3 layer is one commit" '[ "$(git rev-list --count c2..c3)" = 1 ]'
 check "c3 has no old c2 content" '! git show c3:g2 | grep -q "c2 v1"'
 
@@ -280,7 +289,7 @@ check "c3 is on new main" 'git merge-base --is-ancestor origin/main c3'
 stack_json3 c1
 set +e; $X push --no-fetch --yes; rc=$?; set -e
 check "push exits 0" '[ $rc = 0 ]'
-check "GitHub c3 matches local" '[ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
+check "remote c3 matches local" '[ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
 
 step "push to a teammate's PRs names the owner; never blocks"
 fresh_stack owner
@@ -310,7 +319,7 @@ out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs-no13.json $X push --no-fetch 
 check "PR missing from the answer: owner unknown" 'echo "$out" | grep -qxF "owner unknown: PR #13 (c3)."'
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/missing.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
 check "query failure: push still offered" '[ $rc = 0 ] && echo "$out" | grep -q "Re-run with --yes"'
-check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach the remote"'
+check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach GitHub"'
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch --yes 2>&1); rc=$?; echo "$out"
 check "push --yes exits 0" '[ $rc = 0 ] && [ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
 unset STACKX_STACKS_JSON
@@ -394,7 +403,7 @@ LAYERS="c1 c2 c3 c4" OUT_JSON=$CHECKOUT_JSON stack_json3
 : > "$GH_LOG"
 shape_run status --no-fetch
 check "status exits 0" '[ $rc = 0 ]'
-check "c4 is a remote-only row" 'echo "$out" | grep -qE "^#14 +- +remote-only +not local +take GitHub .* c4$"'
+check "c4 is a remote-only row" 'echo "$out" | grep -qE "^#14 +- +remote-only +not local +take remote .* c4$"'
 check "says the remote has more layers" 'echo "$out" | grep -qxF "The remote'"'"'s stack has layers yours lacks: c4."'
 check "next is pull" 'echo "$out" | grep -qxF "Next: gh stackx pull"'
 shape_run push --no-fetch --yes
@@ -507,7 +516,7 @@ step "shape: the stacks API fails"
 LAYERS="c1 c2 c3 c4" stack_json3
 out=$(STACKX_STACKS_JSON=$ROOT/missing.json $X status --no-fetch 2>&1); rc=$?; echo "$out"
 check "status exits 0" '[ $rc = 0 ]'
-check "warns" 'echo "$out" | grep -q "^warning: couldn'"'"'t check the stack'"'"'s shape on the remote"'
+check "warns" 'echo "$out" | grep -q "^warning: couldn'"'"'t check the stack'"'"'s shape on GitHub"'
 check "carries on with the local shape" 'echo "$out" | grep -qE " c4$" && ! echo "$out" | grep -q "layers yours lacks"'
 unset PRS STACKX_STACKS_JSON GH_LOG CHECKOUT_LAYERS CHECKOUT_JSON
 
@@ -562,15 +571,15 @@ check "pull names c4 not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
 check "pull says it won't replay from trunk" 'echo "$out" | grep -qxF "$OFF_REFUSAL"'
 check "nothing replayed, moved or imported" '[ "$(git for-each-ref refs/heads)" = "$before" ] && [ ! -s "$GH_LOG" ] && ! echo "$out" | grep -q "^Replaying"'
 
-step "not on parent, c4 already in my stack and in sync: status records no sync point, pull refuses"
+step "not on parent, c4 already in my stack and in sync: status records no last sync, pull refuses"
 off_parent_stack offpar-insync
 git branch -q c4 origin/c4; git reflog expire --expire=now --all
 git for-each-ref --format='delete %(refname)' refs/stackx/backup refs/stackx/synced refs/stackx/synced-base | git update-ref --stdin
 LAYERS="c1 c2 c3 c4" stack_json3 c1
 before=$(git for-each-ref refs/heads)
 shape_run status --no-fetch
-check "status flags in-sync c4 as not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
-check "status records no sync point for c4" '! git rev-parse -q --verify refs/stackx/synced-base/c4 >/dev/null'
+check "status flags c4, in sync, as not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
+check "status records no last sync for c4" '! git rev-parse -q --verify refs/stackx/synced-base/c4 >/dev/null'
 shape_run pull --no-fetch
 check "pull exits 1, after status" '[ $rc = 1 ] && echo "$out" | grep -qxF "$OFF_REFUSAL"'
 check "nothing replayed or moved" '[ "$(git for-each-ref refs/heads)" = "$before" ] && ! echo "$out" | grep -q "^Replaying"'
@@ -597,7 +606,7 @@ export STACKX_STACK_JSON=$ROOT/real.json
 fixture_json local
 set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
 check "status exits 0" '[ $rc = 0 ]'
-check "b1 is new, no PR" 'row b1 | grep -qE "^- +- +new +not on GitHub"'
+check "b1 is new, no PR" 'row b1 | grep -qE "^- +- +new +not on the remote +keep local "'
 check "b3 is new, no PR" 'row b3 | grep -qE "^- +- +new"'
 
 step "real fixture: submitted, three PRs"
@@ -605,7 +614,7 @@ git push -q origin b1 b2 b3; git fetch -q origin
 fixture_json submitted
 set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
 check "status exits 0" '[ $rc = 0 ]'
-check "b1 shows PR #1, in sync" 'row b1 | grep -qE "^#1 +- +in-sync +="'
+check "b1 shows PR #1, in sync" 'row b1 | grep -qE "^#1 +- +in sync += +no change "'
 check "b2 shows PR #2" 'row b2 | grep -qE "^#2 "'
 check "b3 shows PR #3" 'row b3 | grep -qE "^#3 "'
 

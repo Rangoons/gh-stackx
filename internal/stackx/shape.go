@@ -110,7 +110,7 @@ func (a *App) loadShape() {
 		return // nothing submitted: the remote has no stack to compare with
 	}
 	var stacks []remoteStack
-	if !a.ghAPI(hook, "couldn't check the stack's shape on the remote", func(owner, repo string) []string {
+	if !a.ghAPI(hook, "couldn't check the stack's shape on GitHub", func(owner, repo string) []string {
 		return []string{fmt.Sprintf("repos/%s/%s/stacks?pull_request=%s", owner, repo, pr)}
 	}, &stacks) {
 		return

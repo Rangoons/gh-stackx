@@ -3,9 +3,11 @@ package stackx
 import (
 	"os"
 	"strings"
+
+	"github.com/Rangoons/gh-stackx/internal/theme"
 )
 
-const unreachable = "owner unknown: couldn't reach the remote"
+const unreachable = "owner unknown: couldn't reach GitHub"
 
 // ownerKind is how a push touches a PR's owner.
 type ownerKind int
@@ -110,7 +112,7 @@ func (a *App) Push() error {
 	blocked, unknown := false, false
 	for i, ly := range a.layers {
 		n := ly.Name
-		if ly.Cls == "merged" || ly.L == "" || ly.L == ly.R {
+		if ly.State == theme.Merged || ly.L == "" || ly.L == ly.R {
 			continue
 		}
 		if len(refspecs) == 0 {
@@ -132,7 +134,7 @@ func (a *App) Push() error {
 			blocked = true
 		}
 		if kind == "rewrite" {
-			loss := ly.Cls == "behind" || ly.Mod != 0 || ly.RO != 0
+			loss := ly.State == theme.Behind || ly.Mod != 0 || ly.RO != 0
 			if loss {
 				bs, bb := a.ref("refs/stackx/synced/"+n), a.ref("refs/stackx/synced-base/"+n)
 				if bs != "" && bs == ly.R {
@@ -142,7 +144,7 @@ func (a *App) Push() error {
 				}
 			}
 			if loss && !contains(a.Opt.Allow, n) {
-				notes = append(notes, sprintf("GitHub has changes you don't (%d commits, %d edited); --allow %s to overwrite", ly.RO, ly.Mod, n))
+				notes = append(notes, sprintf("the remote has changes you don't (%d commits, %d edited); --allow %s to overwrite", ly.RO, ly.Mod, n))
 				blocked = true
 			}
 		}
@@ -196,7 +198,7 @@ func (a *App) Push() error {
 		refspecs = append(refspecs, "refs/heads/"+n+":refs/heads/"+n)
 	}
 	if len(refspecs) == 0 {
-		a.println("Nothing to push: every layer matches GitHub.")
+		a.println("Nothing to push: every layer matches the remote.")
 		return nil
 	}
 	if blocked {
@@ -217,7 +219,7 @@ func (a *App) Push() error {
 		return &ExitError{Code: code}
 	}
 	for i, ly := range a.layers {
-		if ly.Cls == "merged" || ly.L == "" {
+		if ly.State == theme.Merged || ly.L == "" {
 			continue
 		}
 		a.recordSynced(ly.Name, ly.L, a.pushedParent(i))

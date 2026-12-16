@@ -1,20 +1,20 @@
 ========== pull --keep b4
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
--        -                merged          prunable             -            -                  -                  b1
--        -                restacked       same, rebased        -            -                  2f +2 -0           b2
--        -                local-commits   +1 local             keep local   -                  2f +2 -1           b3
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             no change    -                  -                  b1
+-        -                restacked       same, rebased        take remote  -                  2f +2 -0           b2
+-        -                ahead           +1 local, rebased    keep local   -                  2f +2 -1           b3
 -        -                diverged        1 edited, +0/+0      keep local   -                  1f +1 -0           b4
--        -                restacked       same, rebased        -            -                  1f +1 -0           b5
+-        -                restacked       same, rebased        take remote  -                  1f +1 -0           b5
 
 Replaying b3 (local copy, 2 commits) onto <sha>
 Replaying b4 (local copy, 1 commits) onto <sha>
 Replaying b5 (remote copy, 1 commits) onto <sha>
 Moved 4 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
 
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
--        -                merged          prunable             -            -                  -                  b1
--        -                in-sync         =                    -            -                  -                  b2
--        -                local-commits   +1 local             keep local   -                  2f +2 -1           b3
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             no change    -                  -                  b1
+-        -                in sync         =                    no change    -                  -                  b2
+-        -                ahead           +1 local, rebased    keep local   -                  2f +2 -1           b3
 -        -                diverged        1 edited, +0/+0      keep local   -                  1f +1 -0           b4
 -        -                restacked       same, rebased        keep local   -                  1f +1 -0           b5
 --- b3 layer:

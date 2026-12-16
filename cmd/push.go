@@ -17,7 +17,7 @@ func pushCmd() *cobra.Command {
 	}
 	f := c.Flags()
 	f.BoolVar(&opt.NoFetch, "no-fetch", false, "use the remote-tracking refs as they are")
-	f.StringArrayVar(&opt.Allow, "allow", nil, "overwrite GitHub's changes on this `branch` (repeatable)")
+	f.StringArrayVar(&opt.Allow, "allow", nil, "overwrite the remote's changes on this `branch` (repeatable)")
 	f.StringArrayVar(&opt.AllowSize, "allow-size", nil, "accept a much larger PR diff on this `branch` (repeatable)")
 	f.BoolVarP(&opt.Yes, "yes", "y", false, "push without asking")
 	return c
