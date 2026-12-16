@@ -1,0 +1,32 @@
+========== no last sync for b4 -> pull must ask (expect exit 3)
+trunk main, remote origin
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             no change    -                  -                  b1
+-        -                restacked       same, rebased        take remote  -                  2f +2 -0           b2
+-        -                ahead           +1 local, rebased    keep local   -                  2f +2 -1           b3
+-        -                diverged        1 edited, +0/+0      decide       -                  1f +1 -0           b4
+-        -                restacked       same, rebased        take remote  -                  1f +1 -0           b5
+
+Local main is behind origin/main by 1 commit(s): git fetch origin main:main
+Decide: these layers changed on both sides. Compare with
+  git range-diff <remote-base>..origin/<branch> <local-base>..<branch>
+then run pull with --keep <branch> (local wins) or --take <branch> (remote wins):
+  b4: no last sync; range-diff <sha>..<sha> <sha>..<sha>
+Next: gh stackx pull
+Merged branches still exist locally: gh stackx prune
+ok: status: decide block
+ok: status: b4 has no last sync
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             no change    -                  -                  b1
+-        -                restacked       same, rebased        take remote  -                  2f +2 -0           b2
+-        -                ahead           +1 local, rebased    keep local   -                  2f +2 -1           b3
+-        -                diverged        1 edited, +0/+0      decide       -                  1f +1 -0           b4
+-        -                restacked       same, rebased        take remote  -                  1f +1 -0           b5
+
+b4: no last sync. Compare: git range-diff <sha>..<sha> <sha>..<sha>
+gh stackx: decide each layer above with --keep <branch> or --take <branch>; nothing changed
+exit=3
+ok: pull: b4 is decide
+ok: pull: b4 has no last sync
+b3
+<sha> b3: local work touching f4

@@ -29,13 +29,13 @@ Not your PR: adds 2 commits to @alice's PR #12 (c2).
 owner unknown: PR #13 (c3).
 Not a terminal, so nothing changed. Re-run with --yes to push these 2 branches.
 ok: PR missing from the answer: owner unknown
-warning: could not read PR sizes from the remote: open <tmp>/sandbox/missing.json: no such file or directory
+warning: could not read PR sizes from GitHub: open <tmp>/sandbox/missing.json: no such file or directory
 PR       push       PR diff now        after push         check    branch
 #12      fast-fwd   -                  1f +3 -0           ok       c2
-         -> owner unknown: couldn't reach the remote
+         -> owner unknown: couldn't reach GitHub
 #13      rewrite    -                  1f +1 -0           ok       c3
-         -> owner unknown: couldn't reach the remote
-owner unknown: couldn't reach the remote
+         -> owner unknown: couldn't reach GitHub
+owner unknown: couldn't reach GitHub
 Not a terminal, so nothing changed. Re-run with --yes to push these 2 branches.
 ok: query failure: push still offered
 ok: query failure: owner unknown

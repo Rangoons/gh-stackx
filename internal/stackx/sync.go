@@ -1,5 +1,7 @@
 package stackx
 
+import "github.com/Rangoons/gh-stackx/internal/theme"
+
 // outOfSyncMsg is push's refusal while pull would move a branch (decided in #4, built in #20).
 const outOfSyncMsg = "the remote has changes you haven't pulled: run gh stackx pull"
 
@@ -12,15 +14,15 @@ func outOfSyncReason(ly *Layer) string {
 	case "ask":
 		return "diverged"
 	case "remote":
-		switch ly.Cls {
-		case "behind", "remote-commits":
+		switch ly.State {
+		case theme.Behind:
 			return "behind the remote"
-		case "remote-only":
+		case theme.RemoteOnly:
 			return "remote-only"
 		}
 		return "changed on the remote"
 	case "same":
-		if ly.Cls == "restacked" {
+		if ly.State == theme.Restacked {
 			return "restacked on the remote"
 		}
 	}

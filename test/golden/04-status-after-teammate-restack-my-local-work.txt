@@ -1,12 +1,15 @@
 ========== status after teammate restack + my local work
 trunk main, remote origin
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
--        -                merged          prunable             -            -                  -                  b1
--        -                restacked       same, rebased        -            -                  2f +2 -0           b2
--        -                local-commits   +1 local             keep local   -                  2f +2 -1           b3
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             no change    -                  -                  b1
+-        -                restacked       same, rebased        take remote  -                  2f +2 -0           b2
+-        -                ahead           +1 local, rebased    keep local   -                  2f +2 -1           b3
 -        -                diverged        1 edited, +0/+0      keep local   -                  1f +1 -0           b4
--        -                restacked       same, rebased        -            -                  1f +1 -0           b5
+-        -                restacked       same, rebased        take remote  -                  1f +1 -0           b5
 
 Local main is behind origin/main by 1 commit(s): git fetch origin main:main
 Next: gh stackx pull
 Merged branches still exist locally: gh stackx prune
+ok: b2 restacked on the remote: pull takes the remote
+ok: b3 ahead, rebased: pull keeps local
+ok: header says vs remote

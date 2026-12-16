@@ -60,14 +60,17 @@ type Layer struct {
 	RecBase string // base recorded by gh stack
 	JHead   string // head recorded by gh stack
 
-	L, R   string // local and GitHub tips
+	L, R   string // local and remote tips
 	Par    int    // index of the nearest unmerged layer below, or -1
-	LB, RB string // where the local and GitHub layers start
-	Cls    string
-	Mod    int // commits edited on both sides
-	LO, RO int // commits only local / only on GitHub
-	Src    string
-	Why    string
+	LB, RB string // where the local and remote layers start
+	State  theme.State
+	// Ahead or behind with the shared commits on a different base on each side,
+	// so a push or pull rewrites the other side rather than adding to it.
+	Rebased bool
+	Mod     int // commits edited on both sides
+	LO, RO  int // commits only local / only on the remote
+	Src     string
+	Why     string
 
 	PR     Stat // PR diff size on GitHub now
 	PRBase string
@@ -409,12 +412,12 @@ func (a *App) classifyAll() error {
 			}
 		}
 		ly.Par = a.parentOf(i)
-		ly.LB, ly.RB, ly.Cls, ly.Src, ly.Why = "", "", "", "", ""
-		ly.Mod, ly.LO, ly.RO = 0, 0, 0
+		ly.LB, ly.RB, ly.Src, ly.Why = "", "", "", ""
+		ly.Mod, ly.LO, ly.RO, ly.Rebased = 0, 0, 0, false
 		ly.PR, ly.PRBase, ly.PRAuth = Stat{}, "", ""
 		ly.NotOnParent = false
 		if ly.Merged {
-			ly.Cls = "merged"
+			ly.State = theme.Merged
 			continue
 		}
 		p := ly.Par
@@ -439,7 +442,7 @@ func (a *App) classifyAll() error {
 		localCands := append(append([]string{rp, sp, sb}, mh...), ly.RecBase, a.rt, a.lt)
 
 		if ly.L != "" && ly.L == ly.R {
-			ly.Cls = "in-sync"
+			ly.State = theme.InSync
 			if a.fullBases || a.ref("refs/stackx/synced/"+n) != ly.R {
 				ly.RB, ly.NotOnParent = a.remoteBase(ly, rp, parentCands)
 				if lp == rp {
@@ -463,29 +466,29 @@ func (a *App) classifyAll() error {
 		}
 		switch {
 		case ly.L == "" && ly.R == "":
-			ly.Cls = "missing"
+			ly.State = theme.Missing
 		case ly.R == "":
-			ly.Cls = "new"
+			ly.State = theme.New
 		case ly.L == "":
-			ly.Cls = "remote-only"
+			ly.State = theme.RemoteOnly
 		case a.Git.Anc(ly.R, ly.L):
-			ly.Cls = "ahead"
+			ly.State = theme.Ahead
 			ly.LO = a.Git.Count(ly.R + ".." + ly.L)
 		case a.Git.Anc(ly.L, ly.R):
-			ly.Cls = "behind"
+			ly.State = theme.Behind
 			ly.RO = a.Git.Count(ly.L + ".." + ly.R)
 		default:
 			c := a.Git.RangeDiff(ly.RB, ly.R, ly.LB, ly.L)
 			ly.Mod, ly.LO, ly.RO = c.Changed, c.LocalOnly, c.RemoteOnly
 			switch {
 			case c.Changed == 0 && c.LocalOnly == 0 && c.RemoteOnly == 0:
-				ly.Cls = "restacked"
+				ly.State = theme.Restacked
 			case c.Changed == 0 && c.RemoteOnly == 0:
-				ly.Cls = "local-commits"
+				ly.State, ly.Rebased = theme.Ahead, true
 			case c.Changed == 0 && c.LocalOnly == 0:
-				ly.Cls = "remote-commits"
+				ly.State, ly.Rebased = theme.Behind, true
 			default:
-				ly.Cls = "diverged"
+				ly.State = theme.Diverged
 			}
 		}
 	}
@@ -498,7 +501,7 @@ func (a *App) decideAll() error {
 	a.needAsk = false
 	for _, ly := range a.layers {
 		n := ly.Name
-		if ly.Cls == "merged" {
+		if ly.State == theme.Merged {
 			ly.Src = "skip"
 			continue
 		}
@@ -511,32 +514,32 @@ func (a *App) decideAll() error {
 		}
 		if contains(a.Opt.Take, n) {
 			if ly.R == "" {
-				return die("--take %s: GitHub has no such branch", n)
+				return die("--take %s: the remote has no such branch", n)
 			}
 			ly.Src, ly.Why = "remote", "--take"
 			continue
 		}
-		switch ly.Cls {
-		case "missing":
-			ly.Src, ly.Why = "skip", "no local or GitHub branch"
-		case "in-sync":
+		switch ly.State {
+		case theme.Missing:
+			ly.Src, ly.Why = "skip", "no local or remote branch"
+		case theme.InSync:
 			ly.Src = "same"
-		case "restacked":
-			// GitHub unchanged since the last sync means the rebase happened here
+		case theme.Restacked:
+			// The remote unchanged since the last sync means the rebase happened here
 			// (e.g. onto a newer trunk).
 			if bs := a.ref("refs/stackx/synced/" + n); bs != "" && bs == ly.R {
 				ly.Src, ly.Why = "local", "rebased locally"
 			} else {
 				ly.Src = "same"
 			}
-		case "behind", "remote-commits", "remote-only":
+		case theme.Behind, theme.RemoteOnly:
 			ly.Src = "remote"
-		case "ahead", "local-commits", "new":
+		case theme.Ahead, theme.New:
 			ly.Src = "local"
-		case "diverged":
+		case theme.Diverged:
 			bs, bb := a.ref("refs/stackx/synced/"+n), a.ref("refs/stackx/synced-base/"+n)
 			if bs == "" || bb == "" {
-				ly.Src, ly.Why = "ask", "no sync record"
+				ly.Src, ly.Why = "ask", "no last sync"
 				break
 			}
 			rch := ly.R != bs && !a.Git.ContentSame(bb, bs, ly.RB, ly.R)
@@ -545,7 +548,7 @@ func (a *App) decideAll() error {
 			case rch && lch:
 				ly.Src, ly.Why = "ask", "both changed since last sync"
 			case rch:
-				ly.Src, ly.Why = "remote", "only GitHub changed since last sync"
+				ly.Src, ly.Why = "remote", "only the remote changed since last sync"
 			default:
 				ly.Src, ly.Why = "local", "only local changed since last sync"
 			}
@@ -557,7 +560,7 @@ func (a *App) decideAll() error {
 	return nil
 }
 
-// pushedParent is the parent tip GitHub would see once every changed layer is pushed.
+// pushedParent is the parent tip the remote would have once every changed layer is pushed.
 func (a *App) pushedParent(i int) string {
 	p := a.layers[i].Par
 	if p < 0 {

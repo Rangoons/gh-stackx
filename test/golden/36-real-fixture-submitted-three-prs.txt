@@ -1,11 +1,11 @@
 ========== real fixture: submitted, three PRs
 trunk main, remote origin
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
-#1       -                in-sync         =                    -            -                  -                  b1
-#2       -                in-sync         =                    -            -                  -                  b2
-#3       -                in-sync         =                    -            -                  -                  b3
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+#1       -                in sync         =                    no change    -                  -                  b1
+#2       -                in sync         =                    no change    -                  -                  b2
+#3       -                in sync         =                    no change    -                  -                  b3
 
-Local matches GitHub.
+Local matches the remote.
 ok: status exits 0
 ok: b1 shows PR #1, in sync
 ok: b2 shows PR #2

@@ -80,7 +80,7 @@ The Go binary replaces the bash script on the owner's machine, then for the team
 ## Stage 2: the look
 
 Output becomes readable at a glance on a terminal and machine-readable for the
-skill. First, apply the settled vocabulary to today's output (#22), right after
+skill. First, apply the settled vocabulary to today's output (#22, done), right after
 the golden tests. This stage changes output on purpose, so the bash parity check retires
 here; golden-output tests take its place (2.1).
 

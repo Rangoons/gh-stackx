@@ -1,9 +1,9 @@
 ========== shape extends, and c3 diverged: pull stops for a decision before adding c4
-PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
-#11      -                in-sync         =                    -            -                  -                  c1
-#12      -                in-sync         =                    -            -                  -                  c2
-#13      -                diverged        1 edited, +0/+0      DECIDE       -                  1f +2 -0           c3
-#14      -                remote-only     not local            take GitHub  -                  -                  c4
+PR       author           state           vs remote            pull         PR diff now        if pushed          branch
+#11      -                in sync         =                    no change    -                  -                  c1
+#12      -                in sync         =                    no change    -                  -                  c2
+#13      -                diverged        1 edited, +0/+0      decide       -                  1f +2 -0           c3
+#14      -                remote-only     not local            take remote  -                  -                  c4
 
 c3: both changed since last sync. Compare: git range-diff <sha>..<sha> <sha>..<sha>
 gh stackx: decide each layer above with --keep <branch> or --take <branch>; nothing changed
