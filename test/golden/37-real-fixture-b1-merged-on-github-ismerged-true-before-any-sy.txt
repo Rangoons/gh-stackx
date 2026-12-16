@@ -1,0 +1,11 @@
+========== real fixture: b1 merged on GitHub (isMerged true before any sync)
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#1       -                merged          prunable             -            -                  -                  b1
+#2       -                in-sync         =                    -            -                  -                  b2
+#3       -                in-sync         =                    -            -                  -                  b3
+
+Local matches GitHub.
+Merged branches still exist locally: gh stackx prune
+ok: status exits 0
+ok: b1 is merged and prunable

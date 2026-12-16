@@ -1,0 +1,7 @@
+========== shape extends, --no-fetch, and the new layer was never fetched
+gh stackx: the remote's layer c4 (<sha>) isn't fetched: run without --no-fetch
+ok: status exits 1
+ok: says c4 isn't fetched
+gh stackx: the remote's layer c4 (<sha>) isn't fetched: run without --no-fetch
+ok: pull exits 1, gh stack not called
+ok: pull: no local c4

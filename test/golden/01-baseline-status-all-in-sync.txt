@@ -1,0 +1,10 @@
+========== baseline status (all in sync)
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                in-sync         =                    -            -                  -                  b1
+-        -                in-sync         =                    -            -                  -                  b2
+-        -                in-sync         =                    -            -                  -                  b3
+-        -                in-sync         =                    -            -                  -                  b4
+-        -                in-sync         =                    -            -                  -                  b5
+
+Local matches GitHub.

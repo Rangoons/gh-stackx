@@ -1,0 +1,13 @@
+========== no sync record for b4 -> pull must ask (expect exit 3)
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             -            -                  -                  b1
+-        -                restacked       same, rebased        -            -                  2f +2 -0           b2
+-        -                local-commits   +1 local             keep local   -                  2f +2 -1           b3
+-        -                diverged        1 edited, +0/+0      DECIDE       -                  1f +1 -0           b4
+-        -                restacked       same, rebased        -            -                  1f +1 -0           b5
+
+b4: no sync record. Compare: git range-diff <sha>..<sha> <sha>..<sha>
+gh stackx: decide each layer above with --keep <branch> or --take <branch>; nothing changed
+exit=3
+b3
+<sha> b3: local work touching f4

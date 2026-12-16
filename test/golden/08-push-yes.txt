@@ -1,0 +1,21 @@
+========== push --yes
+PR       push       PR diff now        after push         check    branch
+         rewrite    -                  2f +2 -1           ok       b3
+         rewrite    -                  1f +1 -0           ok       b4
+         rewrite    -                  1f +1 -0           ok       b5
+To <tmp>/sandbox/remote.git
+ + <sha>...<sha> b3 -> b3 (forced update)
+ + <sha>...<sha> b4 -> b4 (forced update)
+ + <sha>...<sha> b5 -> b5 (forced update)
+Pushed 3 branches.
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             -            -                  -                  b1
+-        -                in-sync         =                    -            -                  -                  b2
+-        -                in-sync         =                    -            -                  -                  b3
+-        -                in-sync         =                    -            -                  -                  b4
+-        -                in-sync         =                    -            -                  -                  b5
+
+Local main is behind origin/main by 1 commit(s): git fetch origin main:main
+Local matches GitHub.
+Merged branches still exist locally: gh stackx prune

@@ -1,0 +1,34 @@
+========== pull again, resolve, continue
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             -            -                  -                  b1
+-        -                behind          +1 GitHub            take GitHub  -                  1f +1 -0           b2
+-        -                ahead           +1 local             keep local   -                  2f +4 -2           b3
+-        -                restacked       same, rebased        keep local   -                  1f +1 -0           b4
+-        -                restacked       same, rebased        keep local   -                  1f +2 -0           b5
+
+Replaying b3 (local copy, 4 commits) onto <sha>
+Auto-merging f3
+CONFLICT (content): Merge conflict in f3
+error: could not apply <sha>... b3: me edits f3 line2
+Could not apply <sha>... b3: me edits f3 line2
+
+Conflict while replaying b3. No branch has moved yet.
+Fix the files, git add them, then run: gh stackx pull --continue
+To give up: gh stackx pull --abort
+exit=3
+Replaying b4 (local copy, 1 commits) onto <sha>
+Replaying b5 (local copy, 2 commits) onto <sha>
+Moved 4 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                merged          prunable             -            -                  -                  b1
+-        -                in-sync         =                    -            -                  -                  b2
+-        -                diverged        2 edited, +1/+0      keep local   -                  2f +4 -2           b3
+-        -                restacked       same, rebased        keep local   -                  1f +1 -0           b4
+-        -                restacked       same, rebased        keep local   -                  1f +2 -0           b5
+line1
+line2 TEAMMATE+ME
+line3
+b3 change
+b3 more
+ok: b3 shows 2 edited, +1/+0

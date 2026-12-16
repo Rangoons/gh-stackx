@@ -1,0 +1,11 @@
+========== real fixture: stack built locally, never pushed (no head, no pr)
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+-        -                new             not on GitHub        keep local   -                  1f +1 -0           b1
+-        -                new             not on GitHub        keep local   -                  1f +1 -0           b2
+-        -                new             not on GitHub        keep local   -                  1f +1 -0           b3
+
+Next: gh stackx push
+ok: status exits 0
+ok: b1 is new, no PR
+ok: b3 is new, no PR

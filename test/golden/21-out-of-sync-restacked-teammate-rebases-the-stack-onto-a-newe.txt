@@ -1,0 +1,8 @@
+========== out of sync, restacked: teammate rebases the stack onto a newer main; I commit on c3; push
+out of sync: c1 (restacked on the remote)
+out of sync: c2 (restacked on the remote)
+gh stackx: the remote has changes you haven't pulled: run gh stackx pull
+ok: restacked: push exits 4
+ok: restacked: refusal line
+ok: restacked: names c1 (restacked on the remote)
+ok: restacked: nothing pushed

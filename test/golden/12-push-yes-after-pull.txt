@@ -1,0 +1,10 @@
+========== push --yes after pull
+PR       push       PR diff now        after push         check    branch
+         fast-fwd   -                  2f +3 -1           ok       b3
+         rewrite    -                  1f +1 -0           ok       b4
+         rewrite    -                  1f +2 -0           ok       b5
+To <tmp>/sandbox/remote.git
+   <sha>..<sha>  b3 -> b3
+ + <sha>...<sha> b4 -> b4 (forced update)
+ + <sha>...<sha> b5 -> b5 (forced update)
+Pushed 3 branches.

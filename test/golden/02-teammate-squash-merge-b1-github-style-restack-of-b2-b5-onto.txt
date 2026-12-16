@@ -1,0 +1,2 @@
+========== teammate: squash-merge b1, GitHub-style restack of b2..b5 onto new main
+Squash commit -- not updating HEAD

@@ -1,0 +1,15 @@
+========== shape: an unsubmitted local layer on top doesn't count
+trunk main, remote origin
+PR       author           state           vs GitHub            pull         PR diff now        if pushed          branch
+#11      -                in-sync         =                    -            -                  -                  c1
+#12      -                in-sync         =                    -            -                  -                  c2
+#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
+#14      -                restacked       same, rebased        keep local   -                  1f +1 -0           c4
+-        -                new             not on GitHub        keep local   -                  1f +1 -0           c5
+
+Next: gh stackx push
+ok: status exits 0
+ok: no shape message
+gh stackx: the remote's stack has layers yours lacks (c6), above where your unsubmitted layers sit (c5); adding them would drop those from your stack: remove them from it first, or use gh stack sync
+ok: remote adds c6 where my unsubmitted c5 sits: pull exits 1
+ok: names both
