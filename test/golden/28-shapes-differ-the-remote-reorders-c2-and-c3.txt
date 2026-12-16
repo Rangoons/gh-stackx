@@ -1,14 +1,24 @@
 ========== shapes differ: the remote reorders c2 and c3
-trunk main, remote origin
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
-#14      -                restacked       same, rebased        keep local   -                  1f +1 -0           c4
+Shapes differ.  4 layers · main on origin
+
+Push sends local (2)
+╭────────────────────────────────────────────╮
+│ c4 #14                                     │
+│ ↻ restacked: same changes, rebased locally │
+│ PR diff after push: 1 file, +1 −0          │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ c3 #13 (here)                              │
+│ ↑ ahead: 1 local commit                    │
+│ PR diff after push: 1 file, +2 −0          │
+╰────────────────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
 
 The remote's stack differs from yours:
   local:  c1 -> c2 -> c3 -> c4
   remote: c1 -> c3 -> c2 -> c4
+
 Next: gh stack sync (gh stackx pull and push refuse while the shapes differ)
 ok: status exits 0
 ok: status shows both shapes

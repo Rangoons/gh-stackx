@@ -1,12 +1,17 @@
 ========== real fixture: submitted, three PRs
-trunk main, remote origin
+In sync.  3 layers · main on origin
+
+Nothing to do  ✓ b3 (here)   ✓ b2   ✓ b1
+
+Next: nothing to do
+ok: status exits 0
+ok: every layer in sync
 PR       author           state           vs remote            pull         PR diff now        if pushed          branch
 #1       -                in sync         =                    no change    -                  -                  b1
 #2       -                in sync         =                    no change    -                  -                  b2
 #3       -                in sync         =                    no change    -                  -                  b3
 
-Local matches the remote.
-ok: status exits 0
+Dry run: nothing changed.
 ok: b1 shows PR #1, in sync
 ok: b2 shows PR #2
 ok: b3 shows PR #3

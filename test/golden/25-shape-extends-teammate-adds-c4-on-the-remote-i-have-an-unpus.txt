@@ -1,16 +1,24 @@
 ========== shape extends: teammate adds c4 on the remote; I have an unpushed commit on c3
-trunk main, remote origin
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
-#14      -                remote-only     not local            take remote  -                  -                  c4
+Out of sync.  4 layers · main on origin
 
-The remote's stack has layers yours lacks: c4.
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14                                          │
+│ ⇣ remote-only: added to the stack on the remote │
+╰─────────────────────────────────────────────────╯
+
+Push sends local (1)
+╭─────────────────────────────────────────────────╮
+│ c3 #13 (here)                                   │
+│ ↑ ahead: 1 local commit                         │
+│ PR diff after push: 1 file, +2 −0               │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
+
 Next: gh stackx pull
 ok: status exits 0
-ok: c4 is a remote-only row
-ok: says the remote has more layers
+ok: c4: remote-only, added on the remote, for pull to take
 ok: next is pull
 out of sync: c4 (remote-only)
 gh stackx: the remote has changes you haven't pulled: run gh stackx pull

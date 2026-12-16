@@ -8,14 +8,8 @@ To <tmp>/sandbox/remote.git
  + <sha>...<sha> b4 -> b4 (forced update)
  + <sha>...<sha> b5 -> b5 (forced update)
 Pushed 3 branches.
-trunk main, remote origin
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
--        -                merged          prunable             no change    -                  -                  b1
--        -                in sync         =                    no change    -                  -                  b2
--        -                in sync         =                    no change    -                  -                  b3
--        -                in sync         =                    no change    -                  -                  b4
--        -                in sync         =                    no change    -                  -                  b5
+In sync.  5 layers · main on origin · local main is 1 commit behind
 
-Local main is behind origin/main by 1 commit(s): git fetch origin main:main
-Local matches the remote.
-Merged branches still exist locally: gh stackx prune
+Nothing to do  ✓ b5   ✓ b4   ✓ b3 (here)   ✓ b2   ● b1 (merged, prunable)
+
+Next: gh stackx prune
