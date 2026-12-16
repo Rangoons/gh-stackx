@@ -28,7 +28,9 @@ func TestNothingElseNamesAColour(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "test") {
+		// Dot directories hold no package of this module (Go ignores them),
+		// only .git and agent worktrees under .claude with their own copies.
+		if d.IsDir() && p != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "test") {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(p, ".go") {
