@@ -7,24 +7,46 @@
 {"name":"b5","current":false,"pr":null,"state":"restacked","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"take-remote","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
 exit=0
 ok: pull --dry-run --json: what would move
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
--        -                merged          prunable             no change    -                  -                  b1
--        -                restacked       same, rebased        take remote  -                  2f +2 -0           b2
--        -                ahead           +1 local, rebased    keep local   -                  2f +2 -1           b3
--        -                diverged        1 edited, +0/+0      keep local   -                  1f +1 -0           b4
--        -                restacked       same, rebased        take remote  -                  1f +1 -0           b5
+Out of sync.  5 layers · main on origin · local main is 1 commit behind
 
-Replaying b3 (local copy, 2 commits) onto <sha>
-Replaying b4 (local copy, 1 commits) onto <sha>
-Replaying b5 (remote copy, 1 commits) onto <sha>
+Pull takes the remote (2)
+╭──────────────────────────────────────────────────╮
+│ b5                                               │
+│ ↻ restacked: same changes, rebased on the remote │
+│ replays 1 remote commit onto b4                  │
+╰──────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────╮
+│ b2                                               │
+│ ↻ restacked: same changes, rebased on the remote │
+╰──────────────────────────────────────────────────╯
+
+Pull keeps local (2)
+╭──────────────────────────────────────────────────╮
+│ b4                                               │
+│ ⇅ diverged: 1 edited, +0 local, +0 remote        │
+│   chosen with --keep b4                          │
+│ replays 1 local commit onto b3                   │
+╰──────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────╮
+│ b3 (here)                                        │
+│ ↑ ahead: 1 local commit, rebased                 │
+│ replays 2 local commits onto b2                  │
+╰──────────────────────────────────────────────────╯
+
+Nothing to do  ● b1 (merged, prunable)
+
+✓ b3: replayed 2 local commits onto b2
+✓ b4: replayed 1 local commit onto b3
+✓ b5: replayed 1 remote commit onto b4
 Moved 4 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
 
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
--        -                merged          prunable             no change    -                  -                  b1
--        -                in sync         =                    no change    -                  -                  b2
--        -                ahead           +1 local, rebased    keep local   -                  2f +2 -1           b3
--        -                diverged        1 edited, +0/+0      keep local   -                  1f +1 -0           b4
--        -                restacked       same, rebased        keep local   -                  1f +1 -0           b5
+Ahead of the remote.  5 layers · main on origin · local main is 1 commit behind
+Next: gh stackx push
+ok: pull --keep: b4 kept local, as chosen, replayed onto b3
+ok: pull --keep: b5 taken from the remote, replayed onto b4
+ok: pull --keep: a line per replay, ticked done
+ok: pull --keep: piped, no carriage return
+ok: pull --keep: then the verdict, and push next
 --- b3 layer:
 <sha> b3: local work touching f4
 <sha> b3: edit f3

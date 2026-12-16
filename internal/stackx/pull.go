@@ -5,6 +5,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/Rangoons/gh-stackx/internal/theme"
 )
 
 // pEntry is one layer of a pull, in stack order.
@@ -106,28 +109,93 @@ func replaySource(e *pEntry, target string) (src, base, tip string) {
 	return src, e.RB, e.R
 }
 
-// wouldMove lists the branches pulling ps would move or create, replaying
-// nothing: a layer keeps its tip only when the copy pull takes is its branch
-// and already sits on target; a replayed layer gets a new commit, and so does
-// every layer above it.
-func (ps *pullState) wouldMove() []string {
-	moved := []string{}
+// step is what pulling ps does with one entry's branch: the copy it takes
+// (src, from base to tip), whether that copy is replayed onto where the entry
+// below lands, and whether the branch ends up on another commit (or is created).
+type step struct {
+	src, base, tip string
+	replay, moves  bool
+}
+
+// steps works out each entry's step, replaying nothing: a layer keeps its tip
+// only when the copy pull takes is its branch and already sits on target; a
+// replayed layer gets a new commit, and so does every layer above it.
+func (ps *pullState) steps() []step {
+	out := make([]step, len(ps.entries))
 	target := ps.bottom
 	for i := range ps.entries {
 		e := &ps.entries[i]
-		_, base, tip := replaySource(e, target)
-		if base != target {
-			tip = "replayed " + e.Name // a commit that doesn't exist yet
+		s := step{}
+		s.src, s.base, s.tip = replaySource(e, target)
+		lands := s.tip
+		if s.base != target {
+			s.replay, lands = true, "replayed "+e.Name // a commit that doesn't exist yet
 		}
-		if tip != e.Orig {
-			moved = append(moved, e.Name)
+		s.moves = lands != e.Orig
+		out[i] = s
+		target = lands
+	}
+	return out
+}
+
+// wouldMove lists the branches pulling ps would move or create.
+func (ps *pullState) wouldMove() []string {
+	moved := []string{}
+	for i, s := range ps.steps() {
+		if s.moves {
+			moved = append(moved, ps.entries[i].Name)
 		}
-		target = tip
 	}
 	return moved
 }
 
-// runReplays replays entries from k on. A conflict saves state and exits 3.
+// progressLine is one step of work on its own line (spec 2.5): on a terminal
+// it shows the step running and is rewritten in place when the step ends;
+// elsewhere only the ending is printed.
+type progressLine struct {
+	a       *App
+	running string // what the terminal shows, "" when not live
+}
+
+func (a *App) progress(text string) *progressLine {
+	p := &progressLine{a: a}
+	if a.styles().Live {
+		p.running = text
+		a.printf("%s %s", a.styles().Mark(theme.Running), text)
+	}
+	return p
+}
+
+// progressEnd prints a step that has already ended.
+func (a *App) progressEnd(s theme.Step, text string) { (&progressLine{a: a}).end(s, text) }
+
+// end prints the step's ending over its running line, padded to cover it.
+func (p *progressLine) end(s theme.Step, text string) {
+	cr, pad := "", ""
+	if p.running != "" {
+		cr = "\r"
+		pad = strings.Repeat(" ", max(0, utf8.RuneCountInString(p.running)-utf8.RuneCountInString(text)))
+	}
+	p.a.printf("%s%s %s%s\n", cr, p.a.styles().Mark(s), text, pad)
+}
+
+// replayWords is what replaying entry k carries, and onto what: "2 local
+// commits onto b2". A layer the same on both sides names no side.
+func (a *App) replayWords(ps *pullState, k int, st step) string {
+	e := &ps.entries[k]
+	what := "commit"
+	if e.L != e.R {
+		what = st.src + " commit"
+	}
+	onto := "its base on the remote" // ps.bottom: where the remote's lowest layer starts
+	if k > 0 {
+		onto = ps.entries[k-1].Name
+	}
+	return sprintf("%s onto %s", plural(a.Git.Count(st.base+".."+st.tip), what), onto)
+}
+
+// runReplays replays entries from k on, a progress line each. A conflict
+// saves state and exits 3.
 func (a *App) runReplays(ps *pullState, from int) error {
 	for k := from; k < len(ps.entries); k++ {
 		e := &ps.entries[k]
@@ -135,34 +203,50 @@ func (a *App) runReplays(ps *pullState, from int) error {
 			continue
 		}
 		target := ps.target(k)
-		src, sbase, stip := replaySource(e, target)
-		if sbase == target {
-			e.New = stip
+		st := step{}
+		st.src, st.base, st.tip = replaySource(e, target)
+		if st.base == target {
+			e.New = st.tip
 			continue
 		}
-		a.printf("Replaying %s (%s copy, %d commits) onto %s\n", e.Name, src, a.Git.Count(sbase+".."+stip), short(target))
-		out, err := a.Git.Combined([]string{"GIT_EDITOR=true"}, "rebase", "--quiet", "--onto", target, sbase, stip)
+		what := a.replayWords(ps, k, st)
+		p := a.progress(e.Name + ": replaying " + what)
+		out, err := a.Git.Combined([]string{"GIT_EDITOR=true"}, "rebase", "--quiet", "--onto", target, st.base, st.tip)
 		if err != nil {
 			if a.rebaseInProgress() {
+				p.end(theme.Failed, e.Name+": conflict replaying "+what)
 				ps.conflict = strconv.Itoa(k)
 				if err := a.saveState(ps); err != nil {
 					return err
 				}
-				a.printf("%s", out)
-				a.println()
 				a.pullOut.Conflict = a.conflict(e.Name)
-				a.printf("Conflict while replaying %s. No branch has moved yet.\n", e.Name)
-				a.println("Fix the files, git add them, then run: gh stackx pull --continue")
-				a.println("To give up: gh stackx pull --abort")
+				a.printConflict(a.pullOut.Conflict)
 				return &ExitError{Code: 3}
 			}
+			p.end(theme.Failed, e.Name+": failed replaying "+what)
 			fmt.Fprint(a.Err, out)
 			a.finishAbort(ps)
 			return die("git rebase failed for %s; nothing changed", e.Name)
 		}
+		p.end(theme.Done, e.Name+": replayed "+what)
 		e.New, _ = a.Git.Run("rev-parse", "HEAD")
 	}
 	return nil
+}
+
+// printConflict is a paused replay (spec 2.5): the layer, the files git left
+// conflicted, and the two ways on, in place of git's own advice.
+func (a *App) printConflict(c *conflictReport) {
+	a.println()
+	a.printf("Conflict while replaying %s. No branch has moved yet.\n", c.Layer)
+	if len(c.Files) > 0 {
+		a.println("Conflicted files:")
+		for _, f := range c.Files {
+			a.println("  " + f)
+		}
+	}
+	a.println("Fix the files, git add them, then run: " + a.styles().Strong.Render("gh stackx pull --continue"))
+	a.println("To give up: " + a.styles().Strong.Render("gh stackx pull --abort"))
 }
 
 // conflict is the paused replay of layer for the report: it and the files
@@ -255,8 +339,9 @@ func (a *App) finalizePull(ps *pullState) error {
 	return nil
 }
 
-// reportAfterPull prints the table as it stands once a pull has finished. A
-// pull --continue reads the remote's shape here, having not read it before.
+// reportAfterPull says where the stack stands once a pull has finished: the
+// verdict line, status's notes, and the next command. A pull --continue reads
+// the remote's shape here, having not read it before.
 func (a *App) reportAfterPull() error {
 	a.println()
 	if err := a.loadStack(); err != nil {
@@ -268,8 +353,45 @@ func (a *App) reportAfterPull() error {
 	if err := a.survey(); err != nil {
 		return err
 	}
-	a.printTable()
+	a.println(a.verdictLine())
+	for _, n := range a.statusNotes() {
+		a.println(n)
+	}
+	a.println(a.styles().Strong.Render("Next:") + " " + a.nextCommand())
 	return nil
+}
+
+// printPullPlan is pull's plan (spec 2.5), in status's style: the verdict
+// line, then a card for each layer pull acts on, grouped by what it does, with
+// the replay it makes when it runs; the layers needing nothing on one line.
+// ps is nil when pull won't run (it refuses), so nothing is replayed.
+func (a *App) printPullPlan(ps *pullState) {
+	replays := map[string]string{} // layer: what its replay carries, onto what
+	if ps != nil {
+		for k, st := range ps.steps() {
+			if st.replay {
+				replays[ps.entries[k].Name] = a.replayWords(ps, k, st)
+			}
+		}
+	}
+	a.println(a.verdictLine())
+	a.printCards([]cardGroup{groupDecide, groupPull, groupKeep, groupRestack},
+		func(i int) cardGroup {
+			_, replayed := replays[a.layers[i].Name]
+			return pullGroupOf(a.layers[i], replayed)
+		},
+		func(i int) string {
+			ly := a.layers[i]
+			lines := a.cardHead(ly)
+			if r := replays[ly.Name]; r != "" {
+				lines = append(lines, "replays "+r)
+			}
+			if ly.Src == "ask" {
+				lines = append(lines, a.decideLines(ly)...)
+			}
+			return strings.Join(lines, "\n")
+		})
+	a.println()
 }
 
 // Pull makes local match the remote but keeps layers that hold unpushed local work.
@@ -322,35 +444,37 @@ func (a *App) pull() error {
 	if err := a.survey(); err != nil {
 		return err
 	}
-	a.printTable()
-	a.println()
+	queued := ""
 	for _, ly := range a.layers {
-		if ly.Queued {
-			return die("%s is in a merge queue; wait for it to land", ly.Name)
+		if ly.Queued && queued == "" {
+			queued = ly.Name
 		}
-	}
-	if a.needAsk {
-		for _, ly := range a.layers {
-			if ly.Src == "ask" {
-				a.printf("%s: %s. Compare: git range-diff %s..%s %s..%s\n", ly.Name, ly.Why,
-					short(ly.RB), short(ly.R), short(ly.LB), short(ly.L))
-			}
-		}
-		return dieCode(3, "decide each layer above with --keep <branch> or --take <branch>; nothing changed")
 	}
 	// A remote copy not on its parent would be replayed from trunk, carrying lower
 	// layers' old commits into conflicts: refuse before anything changes.
-	off := false
+	var off []*Layer
 	for _, ly := range a.layers {
 		if ly.NotOnParent && (ly.Src == "remote" || ly.Src == "same") {
-			a.println(a.notOnParent(ly))
-			off = true
+			off = append(off, ly)
 		}
 	}
-	if off {
+	var ps *pullState
+	if queued == "" && !a.needAsk && len(off) == 0 {
+		ps = a.pullPlan()
+	}
+	a.printPullPlan(ps)
+	if queued != "" {
+		return die("%s is in a merge queue; wait for it to land", queued)
+	}
+	if a.needAsk { // the cards to decide say why, how to compare, and the flags
+		return dieCode(3, "decide each layer above with --keep <branch> or --take <branch>; nothing changed")
+	}
+	if len(off) > 0 {
+		for _, ly := range off {
+			a.println(a.notOnParent(ly))
+		}
 		return die("a layer on the remote isn't on its parent, and replaying it from %s would carry lower layers' old commits; nothing changed", a.trunk)
 	}
-	ps := a.pullPlan()
 	if len(ps.entries) == 0 {
 		a.pullOut.Applied = !a.Opt.DryRun
 		a.println("Nothing to pull.")
@@ -429,21 +553,28 @@ func (a *App) pullContinue() error {
 	if err != nil || k < 0 || k >= len(ps.entries) {
 		return die("no paused replay recorded; run gh stackx pull --abort")
 	}
+	e := &ps.entries[k]
+	st := step{}
+	st.src, st.base, st.tip = replaySource(e, ps.target(k))
+	what := a.replayWords(ps, k, st)
 	if a.rebaseInProgress() {
 		out, err := a.Git.Combined([]string{"GIT_EDITOR=true"}, "rebase", "--continue")
 		if err != nil {
-			a.printf("%s", out)
 			if a.rebaseInProgress() {
-				a.pullOut.Conflict = a.conflict(ps.entries[k].Name)
+				a.progressEnd(theme.Failed, e.Name+": conflict replaying "+what)
+				a.pullOut.Conflict = a.conflict(e.Name)
+				a.printConflict(a.pullOut.Conflict)
 				return dieCode(3, "still conflicted; fix, git add, then gh stackx pull --continue")
 			}
+			a.printf("%s", out)
 			return die("git rebase --continue failed")
 		}
 	}
 	if !a.Git.Anc(ps.target(k), "HEAD") {
 		return die("HEAD is not on top of the replay target; run gh stackx pull --abort")
 	}
-	ps.entries[k].New, _ = a.Git.Run("rev-parse", "HEAD")
+	a.progressEnd(theme.Done, e.Name+": replayed "+what)
+	e.New, _ = a.Git.Run("rev-parse", "HEAD")
 	ps.conflict = ""
 	if err := a.saveState(ps); err != nil {
 		return err

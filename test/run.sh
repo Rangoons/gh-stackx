@@ -90,11 +90,11 @@ jrun() {
   [ -z "$err" ] || sed 's/^/stderr: /' <<<"$err"
   echo "exit=$rc"
 }
-# card <branch>: from status's output in $out, the heading of the group holding <branch>'s card,
-# then the card's lines without their border.
+# card <branch>: from the output of status, or of pull's or push's plan, in $out, the heading of
+# the group holding <branch>'s card, then the card's lines without their border.
 card() {
   echo "$out" | awk -v b="$1" '
-    /^(You decide|Pull takes the remote|Push sends local) \(/ { g = $0; sub(/ \(.*/, "", g) }
+    /^(You decide|Pull takes the remote|Push sends local|Pull keeps local|Pull restacks|Blocked) \(/ { g = $0; sub(/ \(.*/, "", g) }
     /^╭/ { n = 0; buf = "" }
     /^│/ { l = $0; sub(/^│ /, "", l); sub(/ *│$/, "", l); if (++n == 1) { split(l, w, " "); t = w[1] }; buf = buf l "\n" }
     /^╰/ { if (t == b) printf "%s\n%s", g, buf }'
@@ -190,8 +190,11 @@ check "status: b4 has no last sync" 'card b4 | grep -qxF "  no last sync"'
 check "status: b4's range-diff" 'card b4 | grep -qE "^compare: git range-diff [0-9a-f]+\.\.[0-9a-f]+ [0-9a-f]+\.\.[0-9a-f]+$"'
 check "status: next is the decision" 'echo "$out" | grep -qxF "Next: gh stackx pull --keep b4 or --take b4"'
 set +e; out=$($X pull --no-fetch 2>&1); rc=$?; set -e; echo "$out"; echo "exit=$rc"
-check "pull: b4 is decide" 'echo "$out" | grep -qE "^- +- +diverged +1 edited, \+0/\+0 +decide .* b4$"'
-check "pull: b4 has no last sync" 'echo "$out" | grep -qE "^b4: no last sync\. Compare: git range-diff "'
+check "pull exits 3" '[ $rc = 3 ]'
+check "pull's plan: b4 to decide, with the flags" '[ "$(card b4 | head -1)" = "You decide" ] && card b4 | grep -qxF "keep local: --keep b4   take remote: --take b4"'
+check "pull's plan: b4 has no last sync, and its range-diff" 'card b4 | grep -qxF "  no last sync" && card b4 | grep -qE "^compare: git range-diff [0-9a-f]+\.\.[0-9a-f]+ [0-9a-f]+\.\.[0-9a-f]+$"'
+check "pull's plan: b2 taken from the remote, b3 kept local" '[ "$(card b2 | head -1)" = "Pull takes the remote" ] && [ "$(card b3 | head -1)" = "Pull keeps local" ]'
+check "pull's plan: no table" '! echo "$out" | grep -q "vs remote"'
 jrun pull --no-fetch
 check "pull --json exits 3" '[ $rc = 3 ]'
 jcheck "pull --json: b4 to decide, with no last sync" '.command == "pull" and .next == "decide" and (.layers[3] | .pullChoice == "decide" and .why == "no last sync" and .lastSync == null)'
@@ -201,14 +204,23 @@ git branch --show-current; git log --oneline -1 b3
 step "pull --keep b4"
 jrun pull --no-fetch --keep b4 --dry-run
 jcheck "pull --dry-run --json: what would move" '.pull == {applied: false, backup: null, moved: ["b2","b3","b4","b5"], shapeImported: false, conflict: null}'
-$X pull --no-fetch --keep b4
+out=$($X pull --no-fetch --keep b4 2>&1); echo "$out"
+check "pull --keep: b4 kept local, as chosen, replayed onto b3" '[ "$(card b4 | head -1)" = "Pull keeps local" ] && card b4 | grep -qxF "  chosen with --keep b4" && card b4 | grep -qxF "replays 1 local commit onto b3"'
+check "pull --keep: b5 taken from the remote, replayed onto b4" '[ "$(card b5 | head -1)" = "Pull takes the remote" ] && card b5 | grep -qxF "replays 1 remote commit onto b4"'
+check "pull --keep: a line per replay, ticked done" 'echo "$out" | grep -qxF "✓ b3: replayed 2 local commits onto b2" && echo "$out" | grep -qxF "✓ b4: replayed 1 local commit onto b3" && echo "$out" | grep -qxF "✓ b5: replayed 1 remote commit onto b4"'
+check "pull --keep: piped, no carriage return" '! echo "$out" | grep -q $'"'"'\r'"'"''
+check "pull --keep: then the verdict, and push next" 'echo "$out" | sed -n "/^Moved/,\$p" | grep -q "^Ahead of the remote\." && echo "$out" | grep -qxF "Next: gh stackx push"'
 echo "--- b3 layer:"; git log --oneline origin/b2..b3
 echo "--- b4 content f4:"; cat <(git show b4:f4)
 echo "--- chain check"; for p in "origin/main b2" "b2 b3" "b3 b4" "b4 b5"; do set -- $p; git merge-base --is-ancestor $1 $2 && echo "$2 contains $1"; done
 
 step "push dry (non-tty, no --yes)"
 stack_json b1
-$X push --no-fetch
+out=$($X push --no-fetch 2>&1); echo "$out"
+check "push's plan: the verdict first" '[ "$(echo "$out" | head -1)" = "Ahead of the remote.  5 layers · main on origin · local main is 1 commit behind" ]'
+check "push's plan: b3 sent, a force push, and its PR diff after it" '[ "$(card b3 | head -1)" = "Push sends local" ] && card b3 | grep -qxF "push: force" && card b3 | grep -qxF "PR diff after push: 2 files, +2 −1"'
+check "push's plan: b2 and merged b1 need nothing" 'echo "$out" | grep -qxF "Nothing to do  ✓ b2   ● b1 (merged, prunable)"'
+check "push's plan: no table" '! echo "$out" | grep -q "after push  *check"'
 jrun push --no-fetch
 check "push --json without --yes exits 0" '[ $rc = 0 ]'
 jcheck "push --json: the plan, nothing applied" '.push == {applied: false, layers: [{name: "b3", kind: "force", blocked: null}, {name: "b4", kind: "force", blocked: null}, {name: "b5", kind: "force", blocked: null}]}'
@@ -234,7 +246,7 @@ jcheck "push --json: b5 blocks it, out of sync; b3 and b4 would go" '(.push.appl
 
 step "pull (should take teammate's b5 and replay it onto my b4)"
 out=$($X pull --no-fetch 2>&1); echo "$out"
-check "b5 behind, rebased: pull takes the remote" 'echo "$out" | grep -qE "^- +- +behind +\+1 remote, rebased +take remote .* b5$"'
+check "b5 behind, rebased: pull takes the remote" '[ "$(card b5 | head -1)" = "Pull takes the remote" ] && card b5 | grep -qxF "↓ behind: 1 remote commit, rebased"'
 git log --oneline -3 b5
 step "push --yes after pull"
 $X push --no-fetch --yes
@@ -247,13 +259,19 @@ git switch -q b3; printf 'line1\nline2 ME\nline3\nb3 change\nb3 more\n' > f3; gi
 git rebase -q --update-refs --onto b3 b3@{1} b5 2>/dev/null; git switch -q b3
 stack_json b1
 git fetch -q origin
-set +e; $X pull --no-fetch; echo "exit=$?"; set -e
+set +e; out=$($X pull --no-fetch 2>&1); rc=$?; set -e; echo "$out"; echo "exit=$rc"
+check "conflict: exits 3" '[ $rc = 3 ]'
+check "conflict: b3's replay marked failed" 'echo "$out" | grep -qxF "✗ b3: conflict replaying 4 local commits onto b2"'
+check "conflict: the conflicted files" 'echo "$out" | grep -A1 -xF "Conflicted files:" | grep -qxF "  f3"'
+check "conflict: the two commands" 'echo "$out" | grep -qxF "Fix the files, git add them, then run: gh stackx pull --continue" && echo "$out" | grep -qxF "To give up: gh stackx pull --abort"'
+check "conflict: none of the output git printed" '! echo "$out" | grep -q "^CONFLICT\|^Auto-merging\|^error: could not apply"'
 step "abort"
 $X pull --abort; git branch --show-current; git status -sb | head -1
 step "pull again, resolve, continue"
 set +e; $X pull --no-fetch; echo "exit=$?"; set -e
 printf 'line1\nline2 TEAMMATE+ME\nline3\nb3 change\nb3 more\n' > f3; git add f3
-$X pull --continue
+out=$($X pull --continue 2>&1); echo "$out"
+check "continue: b3 ticked done, then the layers above" 'echo "$out" | grep -qxF "✓ b3: replayed 4 local commits onto b2" && echo "$out" | grep -qxF "✓ b4: replayed 1 local commit onto b3"'
 git show b3:f3
 # b3's three GitHub commits were replayed onto the teammate's b2: the f4 one is
 # unchanged, the two small f3 ones changed context, and one commit is new (#10).
@@ -329,8 +347,9 @@ fresh_stack amend
 git clone -q ../amend.git ../amend-mate 2>/dev/null; cd ../amend-mate
 git switch -q c2; printf 'a\nb\nc\nc2 v2 amended\n' > g2; git commit -q --amend -am "c2 amended"; git push -q -f origin c2
 cd ../amend; git fetch -q origin; stack_json3
-set +e; $X pull --no-fetch; rc=$?; set -e
+set +e; out=$($X pull --no-fetch 2>&1); rc=$?; set -e; echo "$out"
 check "pull exits 0" '[ $rc = 0 ]'
+check "c3, in sync, restacked onto the remote's c2" '[ "$(card c3 | head -1)" = "Pull restacks" ] && card c3 | grep -qxF "replays 1 commit onto c2"'
 check "c2 is the remote's amended copy" '[ "$(git rev-parse c2)" = "$(git rev-parse origin/c2)" ]'
 check "c3 layer is one commit" '[ "$(git rev-list --count c2..c3)" = 1 ]'
 check "c3 has no old c2 content" '! git show c3:g2 | grep -q "c2 v1"'
@@ -345,8 +364,9 @@ git push -q -f origin c2 c3
 cd ../norestack; git fetch -q origin
 git switch -q c2; echo "c2 more" >> g2; git commit -qam "c2: more"
 git switch -q c3; stack_json3 c1
-set +e; $X pull --no-fetch; rc=$?; set -e
+set +e; out=$($X pull --no-fetch 2>&1); rc=$?; set -e; echo "$out"
 check "pull exits 0" '[ $rc = 0 ]'
+check "c2 kept local, replayed onto its base on the remote" '[ "$(card c2 | head -1)" = "Pull keeps local" ] && card c2 | grep -qxF "replays 2 local commits onto its base on the remote"'
 check "c3 contains new c2" 'git merge-base --is-ancestor c2 c3'
 check "c3 layer is one commit" '[ "$(git rev-list --count c2..c3)" = 1 ]'
 check "c3 is on new main" 'git merge-base --is-ancestor origin/main c3'
@@ -370,11 +390,12 @@ PRS=1 stack_json3
 export STACKX_STACKS_JSON=$ROOT/owner-stacks.json; stacks_json 7 c1 c2 c3
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
 check "dry push exits 0" '[ $rc = 0 ]'
-check "plan: fast-forward names owner" 'echo "$out" | grep -q -- "-> adds 2 commits to @alice'"'"'s PR"'
-check "plan: rewrite names owner" 'echo "$out" | grep -q -- "-> rewrites @alice'"'"'s PR"'
+check "plan: fast-forward names owner" 'card c2 | grep -qxF "push: fast-forward · adds 2 commits to @alice'"'"'s PR"'
+check "plan: rewrite names owner" 'card c3 | grep -qxF "push: force · rewrites @alice'"'"'s PR"'
+check "plan: c2's PR diff now and after the push" 'card c2 | grep -qxF "PR diff: 1 file, +1 −0  → after push: 1 file, +3 −0"'
 check "line above confirmation (c2)" 'echo "$out" | grep -qx "Not your PR: adds 2 commits to @alice'"'"'s PR #12 (c2)."'
 check "line above confirmation (c3)" 'echo "$out" | grep -qx "Not your PR: rewrites @alice'"'"'s PR #13 (c3)."'
-check "not blocked" '! echo "$out" | grep -q BLOCK'
+check "not blocked" '! echo "$out" | grep -q "^Blocked ("'
 STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json jrun push --no-fetch
 jcheck "push --json: each PR's owner, and whether it is mine" '[.layers[].pr | {number, owner, mine}] == [{number: 11, owner: "me", mine: true}, {number: 12, owner: "alice", mine: false}, {number: 13, owner: "alice", mine: false}]'
 jcheck "push --json: a fast-forward to c2, a force to c3; shapes the same" '.push.layers == [{name: "c2", kind: "fast-forward", blocked: null}, {name: "c3", kind: "force", blocked: null}] and .shape == "same"'
@@ -387,7 +408,7 @@ out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs-no13.json $X push --no-fetch 
 check "PR missing from the answer: owner unknown" 'echo "$out" | grep -qxF "owner unknown: PR #13 (c3)."'
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/missing.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
 check "query failure: push still offered" '[ $rc = 0 ] && echo "$out" | grep -q "Re-run with --yes"'
-check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach GitHub"'
+check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach GitHub" && card c2 | grep -qxF "push: fast-forward · owner unknown: couldn'"'"'t reach GitHub"'
 STACKX_NO_GH= STACKX_PR_JSON=$ROOT/missing.json jrun push --no-fetch
 jcheck "push --json, GitHub unreachable: owners unknown, and the warnings" '[.layers[].pr.owner] == [null, null, null]
   and (.warnings[0] | startswith("could not read PR sizes from GitHub: ")) and any(.warnings[]; . == "owner unknown: couldn'"'"'t reach GitHub")'
@@ -504,7 +525,7 @@ check "pull says it adds c4, with a backup" 'echo "$out" | grep -qE "^Adding the
 check "back on c3" '[ "$(git branch --show-current)" = c3 ]'
 check "c3 kept my unpushed commit" '[ "$(git rev-parse c3)" = "$mine" ]'
 check "c4 now local, on my c3" 'git merge-base --is-ancestor c3 c4 && [ "$(git rev-list --count c3..c4)" = 1 ]'
-check "c4 no longer remote-only after the pull" '! echo "$out" | sed -n "/^Moved/,\$p" | grep -qE "remote-only .* c4$"'
+check "after the pull, nothing left to pull: push next" 'echo "$out" | sed -n "/^Moved/,\$p" | grep -q "^Ahead of the remote\." && echo "$out" | grep -qxF "Next: gh stackx push"'
 
 step "shape extends, and c3 diverged: pull stops for a decision before adding c4"
 unset STACKX_STACKS_JSON; LABEL=shape-ask; fresh_stack $LABEL; mate_of $LABEL
@@ -517,7 +538,7 @@ LAYERS="c1 c2 c3 c4" OUT_JSON=$CHECKOUT_JSON stack_json3
 : > "$GH_LOG"; before=$(git for-each-ref refs/heads refs/stackx/backup)
 shape_run pull --no-fetch
 check "pull exits 3" '[ $rc = 3 ]'
-check "asks about c3" 'echo "$out" | grep -q "^c3: both changed since last sync"'
+check "asks about c3" '[ "$(card c3 | head -1)" = "You decide" ] && card c3 | grep -qxF "  both changed since last sync"'
 check "gh stack not called, nothing changed" '[ ! -s "$GH_LOG" ] && [ "$(git for-each-ref refs/heads refs/stackx/backup)" = "$before" ]'
 step "shape extends, and replaying c4 conflicts: abort leaves the stack as it was (#33)"
 unset STACKX_STACKS_JSON; LABEL=shape-abort; fresh_stack $LABEL; mate_of $LABEL
@@ -640,7 +661,7 @@ check "status exits 0" '[ $rc = 0 ]'
 check "status doesn't flag c4: pull can place it on c3's old tip" '! echo "$out" | grep -q "^not on parent"'
 shape_run pull --no-fetch
 check "pull exits 0" '[ $rc = 0 ]'
-check "replays c4's one commit from c3's old tip" 'echo "$out" | grep -qE "^Replaying c4 \(remote copy, 1 commits\) onto "'
+check "replays c4's one commit from c3's old tip" 'echo "$out" | grep -qxF "✓ c4: replayed 1 remote commit onto c3"'
 check "c4 is its one commit on c3" '[ "$(git rev-list --count c3..c4)" = 1 ] && git merge-base --is-ancestor c3 c4'
 check "c4 has no old c1 commit" '! git log --format=%s main..c4 | grep -qx c1'
 
@@ -657,7 +678,7 @@ shape_run pull --no-fetch
 check "pull exits 1" '[ $rc = 1 ]'
 check "pull names c4 not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
 check "pull says it won't replay from trunk" 'echo "$out" | grep -qxF "$OFF_REFUSAL"'
-check "nothing replayed, moved or imported" '[ "$(git for-each-ref refs/heads)" = "$before" ] && [ ! -s "$GH_LOG" ] && ! echo "$out" | grep -q "^Replaying"'
+check "nothing replayed, moved or imported" '[ "$(git for-each-ref refs/heads)" = "$before" ] && [ ! -s "$GH_LOG" ] && ! echo "$out" | grep -q "replayed"'
 
 step "not on parent, c4 already in my stack and in sync: status records no last sync, pull refuses"
 off_parent_stack offpar-insync
@@ -670,7 +691,7 @@ check "status flags c4, in sync, as not on parent" 'echo "$out" | grep -qxF "$NO
 check "status records no last sync for c4" '! git rev-parse -q --verify refs/stackx/synced-base/c4 >/dev/null'
 shape_run pull --no-fetch
 check "pull exits 1, after status" '[ $rc = 1 ] && echo "$out" | grep -qxF "$OFF_REFUSAL"'
-check "nothing replayed or moved" '[ "$(git for-each-ref refs/heads)" = "$before" ] && ! echo "$out" | grep -q "^Replaying"'
+check "nothing replayed or moved" '[ "$(git for-each-ref refs/heads)" = "$before" ] && ! echo "$out" | grep -q "replayed"'
 unset PRS STACKX_STACKS_JSON STACKX_PR_JSON GH_LOG CHECKOUT_LAYERS CHECKOUT_JSON
 
 # ---------------------------------------------------------------- real gh-stack output
@@ -703,12 +724,8 @@ fixture_json submitted
 set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
 check "status exits 0" '[ $rc = 0 ]'
 check "every layer in sync" 'grep -qxF "Nothing to do  ✓ b3 (here)   ✓ b2   ✓ b1" "$ROOT/real.out"'
-# Every layer is in sync, so status shows no card, and no PR number: pull's table does.
 out=$($X pull --no-fetch --dry-run 2>&1); echo "$out"
-row() { echo "$out" | grep -E " $1\$"; }
-check "b1 shows PR #1, in sync" 'row b1 | grep -qE "^#1 +- +in sync += +no change "'
-check "b2 shows PR #2" 'row b2 | grep -qE "^#2 "'
-check "b3 shows PR #3" 'row b3 | grep -qE "^#3 "'
+check "pull --dry-run: nothing to do" 'echo "$out" | grep -qxF "Nothing to do  ✓ b3 (here)   ✓ b2   ✓ b1" && echo "$out" | grep -qxF "Dry run: nothing changed."'
 jrun status --no-fetch
 jcheck "status --json: each PR's URL, from gh stack" '[.layers[].pr | {number, url}] == [{number: 1, url: "https://github.com/octo-org/scratch/pull/1"}, {number: 2, url: "https://github.com/octo-org/scratch/pull/2"}, {number: 3, url: "https://github.com/octo-org/scratch/pull/3"}]'
 
@@ -772,6 +789,11 @@ cat > ../$LABEL-prs.json <<'JSON'
  "p12":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"c1","author":{"login":"me"}},
  "p13":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"c2","author":{"login":"me"}}}}}
 JSON
+set +e; out=$(STACKX_PR_JSON=$ROOT/$LABEL-prs.json $X push --no-fetch --yes 2>&1); rc=$?; set -e; echo "$out"
+check "blocked: exits 4" '[ $rc = 4 ]'
+check "blocked: c2, its diff too large, and the flag that lifts it" '[ "$(card c2 | head -1)" = "Blocked" ] && card c2 | grep -qxF "✗ PR diff would grow from 1 to 1501 lines (2 files); --allow-size c2 if expected"'
+check "blocked: c3, not on its parent" '[ "$(card c3 | head -1)" = "Blocked" ] && card c3 | grep -qxF "✗ does not contain its parent c2 (run gh stackx pull or gh stack rebase)"'
+check "blocked: nothing to send" '! echo "$out" | grep -q "^Push sends local"'
 STACKX_PR_JSON=$ROOT/$LABEL-prs.json jrun push --no-fetch --yes
 check "exits 4, nothing pushed" '[ $rc = 4 ] && [ "$(git rev-parse origin/c2)" != "$(git rev-parse c2)" ]'
 jcheck "c2: diff too large; --allow-size lifts it" '.push.layers[0] == {name: "c2", kind: "fast-forward", blocked: {reason: "diff-too-large", override: "--allow-size c2"}}'

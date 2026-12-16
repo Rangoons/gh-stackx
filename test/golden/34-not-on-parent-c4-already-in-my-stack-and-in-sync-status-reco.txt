@@ -8,11 +8,9 @@ not on parent: c4 doesn't contain c3 on the remote; ask @alice to restack it
 Next: gh stackx prune
 ok: status flags c4, in sync, as not on parent
 ok: status records no last sync for c4
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                merged          prunable             no change    -                  -                  c1
-#12      me               in sync         =                    no change    1f +1 -0           -                  c2
-#13      me               in sync         =                    no change    1f +1 -0           -                  c3
-#14      alice            in sync         =                    no change    4f +4 -0           -                  c4
+In sync.  4 layers · main on origin · local main is 1 commit behind
+
+Nothing to do  ✓ c4   ✓ c3 (here)   ✓ c2   ● c1 (merged, prunable)
 
 not on parent: c4 doesn't contain c3 on the remote; ask @alice to restack it
 gh stackx: a layer on the remote isn't on its parent, and replaying it from main would carry lower layers' old commits; nothing changed

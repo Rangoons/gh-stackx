@@ -158,13 +158,6 @@ type Stat struct {
 	Known           bool
 }
 
-func (s Stat) String() string {
-	if !s.Known {
-		return "-"
-	}
-	return fmt.Sprintf("%df +%d -%d", s.Files, s.Add, s.Del)
-}
-
 // PRStat is the diff GitHub would show for a PR: merge-base(base, head)..head.
 func (g *Git) PRStat(base, head string) Stat {
 	mb := g.MergeBase(base, head)

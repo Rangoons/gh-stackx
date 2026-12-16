@@ -21,11 +21,15 @@ ok: status flags c4 as not on parent, naming its owner
 {"name":"c4","current":false,"pr":{"number":14,"url":null,"owner":"alice","mine":false},"state":"remote-only","rebased":false,"prunable":false,"notOnParent":true,"commits":{"local":0,"remote":4,"edited":0},"pullChoice":"take-remote","why":null,"diff":{"now":{"files":4,"additions":4,"deletions":0},"afterPush":null},"local":null,"remote":{"head":"<sha>","base":"<sha>"},"lastSync":null}
 exit=0
 ok: status --json: c4, alice's, not on its parent: restack before pulling
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                merged          prunable             no change    -                  -                  c1
-#12      me               in sync         =                    no change    1f +1 -0           -                  c2
-#13      me               in sync         =                    no change    1f +1 -0           -                  c3
-#14      alice            remote-only     not local            take remote  4f +4 -0           -                  c4
+Out of sync.  4 layers · main on origin · local main is 1 commit behind
+
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14 · @alice                                 │
+│ ⇣ remote-only: added to the stack on the remote │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c3 (here)   ✓ c2   ● c1 (merged, prunable)
 
 not on parent: c4 doesn't contain c3 on the remote; ask @alice to restack it
 gh stackx: a layer on the remote isn't on its parent, and replaying it from main would carry lower layers' old commits; nothing changed

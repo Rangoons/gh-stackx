@@ -1,9 +1,34 @@
 ========== push dry (non-tty, no --yes)
-PR       push       PR diff now        after push         check    branch
-         rewrite    -                  2f +2 -1           ok       b3
-         rewrite    -                  1f +1 -0           ok       b4
-         rewrite    -                  1f +1 -0           ok       b5
+Ahead of the remote.  5 layers · main on origin · local main is 1 commit behind
+
+Push sends local (3)
+╭────────────────────────────────────────────╮
+│ b5                                         │
+│ ↻ restacked: same changes, rebased locally │
+│ push: force                                │
+│ PR diff after push: 1 file, +1 −0          │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ b4                                         │
+│ ⇅ diverged: 1 edited, +0 local, +0 remote  │
+│   only local changed since last sync       │
+│ push: force                                │
+│ PR diff after push: 1 file, +1 −0          │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ b3 (here)                                  │
+│ ↑ ahead: 1 local commit, rebased           │
+│ push: force                                │
+│ PR diff after push: 2 files, +2 −1         │
+╰────────────────────────────────────────────╯
+
+Nothing to do  ✓ b2   ● b1 (merged, prunable)
+
 Not a terminal, so nothing changed. Re-run with --yes to push these 3 branches.
+ok: push's plan: the verdict first
+ok: push's plan: b3 sent, a force push, and its PR diff after it
+ok: push's plan: b2 and merged b1 need nothing
+ok: push's plan: no table
 {"version":1,"command":"push","trunk":{"name":"main","behind":1},"remote":"origin","verdict":"ahead","next":"push","shape":"unknown","warnings":[],"push":{"applied":false,"layers":[{"name":"b3","kind":"force","blocked":null},{"name":"b4","kind":"force","blocked":null},{"name":"b5","kind":"force","blocked":null}]}}
 {"name":"b1","current":false,"pr":null,"state":"merged","rebased":false,"prunable":true,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":null},"remote":{"head":"<sha>","base":null},"lastSync":{"head":"<sha>","base":"<sha>"}}
 {"name":"b2","current":false,"pr":null,"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}

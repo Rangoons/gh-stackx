@@ -112,7 +112,7 @@ here; golden-output tests take its place (2.1).
       (a restack first when a layer to pull isn't on its parent).
       Header facts (layer count, trunk, remote, how far local trunk is behind)
       sit on the verdict line. Plain mode keeps the borders, drops colour.
-- [ ] **2.5 Plans and progress** (#27). `push` and `pull` show their plan in the same
+- [x] **2.5 Plans and progress** (#27). `push` and `pull` show their plan in the same
       style. Replays show one line per layer that ticks to done. A conflict
       prints the conflicted files and the two commands, not git's hint block.
 - [ ] **2.6 Restore list** (#28): id, age ("3h ago"), branch names.

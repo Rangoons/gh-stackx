@@ -71,8 +71,6 @@ func (o prOwner) line(pr, branch string) string {
 	return ""
 }
 
-const pushRow = "%-8s %-10s %-18s %-18s %-8s %s\n"
-
 // pushKind is how pushing ly's local copy changes the remote's branch: "new",
 // "fast-fwd" or "rewrite".
 func (a *App) pushKind(ly *Layer) string {
@@ -116,6 +114,56 @@ func (a *App) outOfSyncEntries() []pushEntry {
 	return out
 }
 
+// pushCard is what push's plan shows for a layer it would send: how the push
+// changes the remote's branch, the PR's diff after it, and why push refuses
+// the layer, if it does.
+type pushCard struct {
+	kind   string   // pushKind
+	after  Stat     // the PR's diff once pushed
+	blocks []string // why push refuses the layer
+	notes  []string // other things to know
+	owner  string   // whose PR it is when not yours (prOwner.note), or why that's unknown
+}
+
+// kindWords is how a push changes the remote's branch, on a card.
+var kindWords = map[string]string{"new": "new branch", "fast-fwd": "fast-forward", "rewrite": "force"}
+
+// printPushPlan is push's plan (spec 2.5), in status's style: the verdict
+// line, then a card for each layer push would send, the blocked ones first;
+// the layers it leaves alone on one line.
+func (a *App) printPushPlan(plan map[int]*pushCard) {
+	th := a.styles()
+	a.println(a.verdictLine())
+	a.printCards([]cardGroup{groupBlocked, groupPush},
+		func(i int) cardGroup {
+			switch pc := plan[i]; {
+			case pc == nil:
+				return groupNothing
+			case len(pc.blocks) > 0:
+				return groupBlocked
+			}
+			return groupPush
+		},
+		func(i int) string {
+			ly, pc := a.layers[i], plan[i]
+			lines := a.cardHead(ly)
+			kind := "push: " + kindWords[pc.kind]
+			if pc.owner != "" {
+				kind += " · " + pc.owner
+			}
+			lines = append(lines, kind)
+			if d := a.diffLine(ly, &pc.after); d != "" {
+				lines = append(lines, d)
+			}
+			lines = append(lines, pc.notes...)
+			for _, b := range pc.blocks {
+				lines = append(lines, th.Mark(theme.Failed)+" "+b)
+			}
+			return strings.Join(lines, "\n")
+		})
+	a.println()
+}
+
 // Push pushes only the layers that changed, each with an explicit lease, all or nothing.
 func (a *App) Push() error { return a.reported("push", a.push) }
 
@@ -154,32 +202,29 @@ func (a *App) push() error {
 
 	var leases, refspecs, owners []string
 	blocked, unknown := false, false
+	plan := map[int]*pushCard{}
 	for i, ly := range a.layers {
 		n := ly.Name
 		if !sendable(ly) {
 			continue
 		}
-		if len(refspecs) == 0 {
-			a.printf(pushRow, "PR", "push", "PR diff now", "after push", "check", "branch")
-		}
 		if ly.Queued {
 			return die("%s is in a merge queue; not pushing it", n)
 		}
 		p := ly.Par
-		var notes []string
+		pc := &pushCard{kind: a.pushKind(ly)}
 		var block *pushBlock // the first reason the report gives
-		blockFor := func(reason, override string) {
+		blockFor := func(note, reason, override string) {
+			pc.blocks = append(pc.blocks, note)
 			if block == nil {
 				block = &pushBlock{Reason: reason, Override: orNull(override)}
 			}
 			blocked = true
 		}
-		kind := a.pushKind(ly)
 		if p >= 0 && !a.Git.Anc(a.pushedParent(i), ly.L) {
-			notes = append(notes, "does not contain its parent "+a.layers[p].Name+" (run gh stackx pull or gh stack rebase)")
-			blockFor("not-on-parent", "")
+			blockFor("does not contain its parent "+a.layers[p].Name+" (run gh stackx pull or gh stack rebase)", "not-on-parent", "")
 		}
-		if kind == "rewrite" {
+		if pc.kind == "rewrite" {
 			loss := ly.State == theme.Behind || ly.Mod != 0 || ly.RO != 0
 			if loss {
 				bs, bb := a.ref("refs/stackx/synced/"+n), a.ref("refs/stackx/synced-base/"+n)
@@ -190,57 +235,46 @@ func (a *App) push() error {
 				}
 			}
 			if loss && !contains(a.Opt.Allow, n) {
-				notes = append(notes, sprintf("the remote has changes you don't (%d commits, %d edited); --allow %s to overwrite", ly.RO, ly.Mod, n))
-				blockFor("drops-remote-commits", "--allow "+n)
+				blockFor(sprintf("the remote has changes you don't (%d commits, %d edited); --allow %s to overwrite", ly.RO, ly.Mod, n),
+					"drops-remote-commits", "--allow "+n)
 			}
 		}
-		after := a.Git.PRStat(a.pushedParent(i), ly.L)
-		newLines := after.Add + after.Del
+		pc.after = a.Git.PRStat(a.pushedParent(i), ly.L)
+		newLines := pc.after.Add + pc.after.Del
 		if ly.PR.Known {
 			cur := ly.PR.Add + ly.PR.Del
-			if (newLines > cur*2+1000 || after.Files > ly.PR.Files*2+50) && !contains(a.Opt.AllowSize, n) {
-				notes = append(notes, sprintf("PR diff would grow from %d to %d lines (%d files); --allow-size %s if expected", cur, newLines, after.Files, n))
-				blockFor("diff-too-large", "--allow-size "+n)
+			if (newLines > cur*2+1000 || pc.after.Files > ly.PR.Files*2+50) && !contains(a.Opt.AllowSize, n) {
+				blockFor(sprintf("PR diff would grow from %d to %d lines (%d files); --allow-size %s if expected", cur, newLines, pc.after.Files, n),
+					"diff-too-large", "--allow-size "+n)
 			}
 			expect := a.trunk
 			if p >= 0 {
 				expect = a.layers[p].Name
 			}
 			if ly.PRBase != "" && ly.PRBase != expect {
-				notes = append(notes, sprintf("PR base is %s, stack parent is %s", ly.PRBase, expect))
+				pc.notes = append(pc.notes, sprintf("PR base is %s, stack parent is %s", ly.PRBase, expect))
 			}
 		} else if newLines > 20000 && !contains(a.Opt.AllowSize, n) {
-			notes = append(notes, sprintf("%d changed lines; --allow-size %s if expected", newLines, n))
-			blockFor("diff-too-large", "--allow-size "+n)
+			blockFor(sprintf("%d changed lines; --allow-size %s if expected", newLines, n), "diff-too-large", "--allow-size "+n)
 		}
-		pr, check := "", "ok"
-		if ly.PRNum != "" {
-			pr = "#" + ly.PRNum
-		}
-		if len(notes) > 0 {
-			check = "BLOCK"
-		}
-		if ly.PRNum != "" && kind != "new" {
+		if ly.PRNum != "" && pc.kind != "new" {
 			if a.prsFailed {
-				notes = append(notes, unreachable)
+				pc.owner = unreachable
 				unknown = true
 			} else if a.prsLoaded {
 				author := "" // stays unknown when the PR is missing from the answer
 				if ly.PR.Known && ly.PRAuth != "?" {
 					author = ly.PRAuth
 				}
-				o := ownerOf(a.viewer, author, kind, a.Git.Count(ly.R+".."+ly.L))
+				o := ownerOf(a.viewer, author, pc.kind, a.Git.Count(ly.R+".."+ly.L))
 				if o.kind != ownerYours {
-					notes = append(notes, o.note())
+					pc.owner = o.note()
 					owners = append(owners, o.line(ly.PRNum, n))
 				}
 			}
 		}
-		a.pushOut.Layers = append(a.pushOut.Layers, pushEntry{Name: n, Kind: kindWord(kind), Blocked: block})
-		a.printf(pushRow, pr, kind, ly.PR, after, check, n)
-		if len(notes) > 0 {
-			a.printf("         -> %s\n", strings.Join(notes, "; "))
-		}
+		a.pushOut.Layers = append(a.pushOut.Layers, pushEntry{Name: n, Kind: kindWord(pc.kind), Blocked: block})
+		plan[i] = pc
 		leases = append(leases, "--force-with-lease=refs/heads/"+n+":"+ly.R)
 		refspecs = append(refspecs, "refs/heads/"+n+":refs/heads/"+n)
 	}
@@ -249,6 +283,7 @@ func (a *App) push() error {
 		a.println("Nothing to push: every layer matches the remote.")
 		return nil
 	}
+	a.printPushPlan(plan)
 	if blocked {
 		return dieCode(4, "push blocked; nothing was pushed")
 	}

@@ -48,6 +48,9 @@ func rendered(th *Theme) map[string]string {
 	for _, s := range States {
 		out["glyph "+th.Word(s)] = th.Glyph(s)
 	}
+	for _, s := range Steps {
+		out["mark "+strconv.Itoa(int(s))] = th.Mark(s)
+	}
 	return out
 }
 
@@ -128,6 +131,34 @@ func TestStylesKeepTheTextAsItIs(t *testing.T) {
 					t.Errorf("%v: Render(%q) = %q", m, text, got)
 				}
 			}
+		}
+	}
+}
+
+// A step of work (one of pull's replays) is marked running, done or failed,
+// each with its own glyph, so the mark never rests on colour alone.
+func TestEveryStepHasItsOwnMark(t *testing.T) {
+	th := ForMode(Plain)
+	want := map[Step]string{Running: "○", Done: "✓", Failed: "✗"}
+	if len(Steps) != len(want) {
+		t.Fatalf("%d steps, want %d", len(Steps), len(want))
+	}
+	for _, s := range Steps {
+		if got := th.Mark(s); got != want[s] {
+			t.Errorf("step %d: mark %q, want %q", s, got, want[s])
+		}
+	}
+}
+
+// Only a terminal is live: a line on it can be rewritten in place, so progress
+// can tick a line to done. A pipe or a file gets each line once.
+func TestOnlyATerminalIsLive(t *testing.T) {
+	if For(&bytes.Buffer{}).Live {
+		t.Error("For(buffer) is live")
+	}
+	for _, m := range []Mode{Plain, Color} {
+		if ForMode(m).Live {
+			t.Errorf("ForMode(%v) is live; only For(a terminal) is", m)
 		}
 	}
 }

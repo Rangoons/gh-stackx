@@ -1,4 +1,29 @@
 ========== push --json: blocked: c2's PR diff balloons, c3 doesn't contain c2
+Ahead of the remote.  3 layers · main on origin
+
+Blocked (2)
+╭──────────────────────────────────────────────────────────────────────────────────╮
+│ c3 #13 · @me (here)                                                              │
+│ ↑ ahead: 1 local commit                                                          │
+│ push: fast-forward                                                               │
+│ PR diff: 1 file, +1 −0  → after push: 1 file, +2 −0                              │
+│ ✗ does not contain its parent c2 (run gh stackx pull or gh stack rebase)         │
+╰──────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────╮
+│ c2 #12 · @me                                                                     │
+│ ↑ ahead: 1 local commit                                                          │
+│ push: fast-forward                                                               │
+│ PR diff: 1 file, +1 −0  → after push: 2 files, +1501 −0                          │
+│ ✗ PR diff would grow from 1 to 1501 lines (2 files); --allow-size c2 if expected │
+╰──────────────────────────────────────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c1
+
+gh stackx: push blocked; nothing was pushed
+ok: blocked: exits 4
+ok: blocked: c2, its diff too large, and the flag that lifts it
+ok: blocked: c3, not on its parent
+ok: blocked: nothing to send
 {"version":1,"command":"push","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"ahead","next":"push","shape":"unknown","warnings":[],"push":{"applied":false,"layers":[{"name":"c2","kind":"fast-forward","blocked":{"reason":"diff-too-large","override":"--allow-size c2"}},{"name":"c3","kind":"fast-forward","blocked":{"reason":"not-on-parent","override":null}}]}}
 {"name":"c1","current":false,"pr":{"number":11,"url":null,"owner":"me","mine":true},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
 {"name":"c2","current":false,"pr":{"number":12,"url":null,"owner":"me","mine":true},"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":{"files":2,"additions":1501,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}

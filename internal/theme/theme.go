@@ -45,6 +45,9 @@ func Detect(isTTY bool, getenv func(string) string) Mode {
 // never for their colour, so callers can't pick a colour.
 type Theme struct {
 	Mode Mode
+	// Live is true on a terminal: a line can be rewritten in place, as progress
+	// does to tick a step to done. Elsewhere each line is printed once.
+	Live bool
 
 	Ok       Style // in sync, done
 	Push     Style // local's side: ahead, new, push sends local
@@ -146,7 +149,8 @@ func (t *Theme) Cards(bodies ...string) []string {
 // (a pipe, a file, a buffer) or with NO_COLOR set.
 func For(w io.Writer) *Theme {
 	f, ok := w.(*os.File)
-	m := Detect(ok && isTerminal(f), os.Getenv)
+	tty := ok && isTerminal(f)
+	m := Detect(tty, os.Getenv)
 	if m == Color {
 		// A Windows console shows escape codes as text until virtual terminal
 		// processing is on; elsewhere this does nothing. If it can't be turned on,
@@ -155,7 +159,9 @@ func For(w io.Writer) *Theme {
 			m = Plain
 		}
 	}
-	return ForMode(m)
+	t := ForMode(m)
+	t.Live = tty
+	return t
 }
 
 func isTerminal(f *os.File) bool {

@@ -32,11 +32,22 @@ gh stackx: the remote has changes you haven't pulled: run gh stackx pull
 ok: push exits 4
 ok: push names c4 remote-only
 ok: push: gh stack not called
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
-#14      -                remote-only     not local            take remote  -                  -                  c4
+Out of sync.  4 layers · main on origin
+
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14                                          │
+│ ⇣ remote-only: added to the stack on the remote │
+│ replays 1 remote commit onto c3                 │
+╰─────────────────────────────────────────────────╯
+
+Pull keeps local (1)
+╭─────────────────────────────────────────────────╮
+│ c3 #13 (here)                                   │
+│ ↑ ahead: 1 local commit                         │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
 
 Dry run: nothing changed.
 ok: dry run exits 0
@@ -49,21 +60,29 @@ ok: dry run: no local c4
 exit=0
 ok: pull --dry-run --json: would create c4 and add it to the stack
 ok: pull --dry-run --json: gh stack not called
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
-#14      -                remote-only     not local            take remote  -                  -                  c4
+Out of sync.  4 layers · main on origin
 
-Replaying c4 (remote copy, 1 commits) onto <sha>
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14                                          │
+│ ⇣ remote-only: added to the stack on the remote │
+│ replays 1 remote commit onto c3                 │
+╰─────────────────────────────────────────────────╯
+
+Pull keeps local (1)
+╭─────────────────────────────────────────────────╮
+│ c3 #13 (here)                                   │
+│ ↑ ahead: 1 local commit                         │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
+
+✓ c4: replayed 1 remote commit onto c3
 Adding the remote's layers c4 to your stack (gh stack unstack --local; gh stack checkout 7). Backup: <backup-id>
 Moved 1 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
 
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
-#14      -                restacked       same, rebased        keep local   -                  1f +1 -0           c4
+Ahead of the remote.  4 layers · main on origin
+Next: gh stackx push
 ok: pull exits 0
 ok: one backup for the pull
 ok: the backup holds c3 as it was, and no c4 (it didn't exist)
@@ -72,4 +91,4 @@ ok: pull says it adds c4, with a backup
 ok: back on c3
 ok: c3 kept my unpushed commit
 ok: c4 now local, on my c3
-ok: c4 no longer remote-only after the pull
+ok: after the pull, nothing left to pull: push next

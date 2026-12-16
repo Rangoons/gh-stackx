@@ -1,41 +1,10 @@
 package stackx
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/Rangoons/gh-stackx/internal/theme"
 )
-
-// vsRemote is how a layer differs from the remote, for the "vs remote" column
-// of pull's table.
-func vsRemote(ly *Layer) string {
-	rebased := ""
-	if ly.Rebased {
-		rebased = ", rebased"
-	}
-	switch ly.State {
-	case theme.InSync:
-		return "="
-	case theme.Ahead:
-		return fmt.Sprintf("+%d local%s", ly.LO, rebased)
-	case theme.Behind:
-		return fmt.Sprintf("+%d remote%s", ly.RO, rebased)
-	case theme.Restacked:
-		return "same, rebased"
-	case theme.Diverged:
-		return fmt.Sprintf("%d edited, +%d/+%d", ly.Mod, ly.LO, ly.RO)
-	case theme.New:
-		return "not on the remote"
-	case theme.RemoteOnly:
-		return "not local"
-	case theme.Merged:
-		if ly.L != "" {
-			return "prunable"
-		}
-	}
-	return "-"
-}
 
 // notOnParent is status's and pull's line for a layer whose remote copy is not
 // on its parent (ly.NotOnParent; GLOSSARY), naming who should restack it.
@@ -75,8 +44,9 @@ func pullWord(ly *Layer) string {
 	return "no change"
 }
 
-// cardGroup is where status puts a layer's card (spec 2.4): under what pull or
-// push does with it, or on the one line of layers needing nothing.
+// cardGroup is where status, pull or push puts a layer's card (spec 2.4, 2.5):
+// under what the command does with it, or on the one line of layers needing
+// nothing.
 type cardGroup int
 
 const (
@@ -84,7 +54,28 @@ const (
 	groupDecide            // pull stops until you pass --keep or --take
 	groupPull              // pull takes the remote's copy
 	groupPush              // push sends the local copy
+	groupKeep              // pull keeps the local copy (pull's plan)
+	groupRestack           // pull replays a layer the same on both sides onto the layer below (pull's plan)
+	groupBlocked           // push refuses the layer (push's plan)
 )
+
+// pullGroupOf is where pull's plan puts a layer's card: by its pull choice,
+// and a layer pull leaves as it is (no change) under groupRestack when it is
+// replayed onto a layer below that moved.
+func pullGroupOf(ly *Layer, replayed bool) cardGroup {
+	switch pullWord(ly) {
+	case "decide":
+		return groupDecide
+	case "take remote":
+		return groupPull
+	case "keep local":
+		return groupKeep
+	}
+	if replayed {
+		return groupRestack
+	}
+	return groupNothing
+}
 
 // groupOf follows pullWord, and push's rule of sending what differs from the
 // remote: a layer kept local that matches the remote needs nothing.
@@ -261,30 +252,6 @@ func plural(n int, word string) string {
 	return sprintf("%d %ss", n, word)
 }
 
-func dash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
-}
-
-const tableRow = "%-8s %-16s %-15s %-20s %-12s %-18s %-18s %s\n"
-
-func (a *App) printTable() {
-	a.printf(tableRow, "PR", "author", "state", "vs remote", "pull", "PR diff now", "if pushed", "branch")
-	for i, ly := range a.layers {
-		pr := "-"
-		if ly.PRNum != "" {
-			pr = "#" + ly.PRNum
-		}
-		ifp := "-"
-		if ly.State != theme.Merged && ly.L != "" && ly.L != ly.R {
-			ifp = a.Git.PRStat(a.pushedParent(i), ly.L).String()
-		}
-		a.printf(tableRow, pr, dash(ly.PRAuth), a.styles().Word(ly.State), vsRemote(ly), pullWord(ly), ly.PR, ifp, ly.Name)
-	}
-}
-
 // Status compares every layer with the remote and says what pull and push would do.
 func (a *App) Status() error { return a.reported("status", a.status) }
 
@@ -306,13 +273,33 @@ func (a *App) status() error {
 	return nil
 }
 
-var groupTitles = [...]string{groupDecide: "You decide", groupPull: "Pull takes the remote", groupPush: "Push sends local"}
+var groupTitles = [...]string{
+	groupDecide: "You decide", groupPull: "Pull takes the remote", groupPush: "Push sends local",
+	groupKeep: "Pull keeps local", groupRestack: "Pull restacks", groupBlocked: "Blocked",
+}
 
 // printStatus is status's view (spec 2.4): the verdict line with the header
 // facts, then a card for each layer pull or push acts on, grouped by what it
 // does, top layer first within a group; the layers needing nothing on one
 // line; notes; and the next command.
 func (a *App) printStatus() {
+	th := a.styles()
+	a.println(a.verdictLine())
+	a.printCards([]cardGroup{groupDecide, groupPull, groupPush},
+		func(i int) cardGroup { return groupOf(a.layers[i]) }, a.cardBody)
+	if notes := a.statusNotes(); len(notes) > 0 {
+		a.println()
+		for _, n := range notes {
+			a.println(n)
+		}
+	}
+	a.println()
+	a.println(th.Strong.Render("Next:") + " " + a.nextCommand())
+}
+
+// verdictLine is the verdict with the header facts: layer count, trunk,
+// remote, and how far local trunk is behind.
+func (a *App) verdictLine() string {
 	th := a.styles()
 	v := a.verdict()
 	facts := sprintf("%s · %s on %s", plural(len(a.layers), "layer"), a.trunk, a.remote)
@@ -321,24 +308,33 @@ func (a *App) printStatus() {
 			facts += sprintf(" · local %s is %s behind", a.trunk, plural(n, "commit"))
 		}
 	}
-	a.println(a.verdictStyle(v).Bold().Render(v.String()) + "  " + th.Muted.Render(facts))
+	return a.verdictStyle(v).Bold().Render(v.String()) + "  " + th.Muted.Render(facts)
+}
 
-	order := []cardGroup{groupDecide, groupPull, groupPush}
+// printCards prints, for status's view or pull's or push's plan, a card for
+// each layer in one of the groups of order, under its group's title, groups in
+// that order and top layer first within each, every card one width; then the
+// layers needing nothing (groupNothing) on one line.
+func (a *App) printCards(order []cardGroup, group func(i int) cardGroup, body func(i int) string) {
+	th := a.styles()
+	groups := make([]cardGroup, len(a.layers))
+	for i := range a.layers {
+		groups[i] = group(i)
+	}
 	var bodies []string
 	var count [len(groupTitles)]int
-	var idle []string // the "Nothing to do" line
-	for _, g := range append(order, groupNothing) {
+	for _, g := range order {
 		for i := len(a.layers) - 1; i >= 0; i-- {
-			ly := a.layers[i]
-			if groupOf(ly) != g {
-				continue
+			if groups[i] == g {
+				bodies = append(bodies, body(i))
+				count[g]++
 			}
-			if g == groupNothing {
-				idle = append(idle, a.idleLayer(ly))
-				continue
-			}
-			bodies = append(bodies, a.cardBody(i))
-			count[g]++
+		}
+	}
+	var idle []string // the "Nothing to do" line
+	for i := len(a.layers) - 1; i >= 0; i-- {
+		if groups[i] == groupNothing {
+			idle = append(idle, a.idleLayer(a.layers[i]))
 		}
 	}
 	cards := th.Cards(bodies...) // one width for every card on the page
@@ -357,14 +353,6 @@ func (a *App) printStatus() {
 		a.println()
 		a.println(th.Muted.Render("Nothing to do") + "  " + strings.Join(idle, "   "))
 	}
-	if notes := a.statusNotes(); len(notes) > 0 {
-		a.println()
-		for _, n := range notes {
-			a.println(n)
-		}
-	}
-	a.println()
-	a.println(th.Strong.Render("Next:") + " " + a.nextCommand())
 }
 
 func (a *App) verdictStyle(v verdict) theme.Style {
@@ -374,15 +362,36 @@ func (a *App) verdictStyle(v verdict) theme.Style {
 
 func (a *App) groupStyle(g cardGroup) theme.Style {
 	th := a.styles()
-	return [...]theme.Style{groupNothing: th.Muted, groupDecide: th.Decide, groupPull: th.Pull, groupPush: th.Push}[g]
+	return [...]theme.Style{groupNothing: th.Muted, groupDecide: th.Decide, groupPull: th.Pull, groupPush: th.Push,
+		groupKeep: th.Push, groupRestack: th.Pull, groupBlocked: th.Decide}[g]
 }
 
-// cardBody is a layer's card: branch, PR, owner and "(here)"; its state; its
-// PR diff, now and after a push that would send it; and for a layer to decide,
-// how to compare the two copies and the flags that choose one.
+// cardBody is a layer's card in status's view: branch, PR, owner and
+// "(here)"; its state; its PR diff, now and after a push that would send it;
+// and for a layer to decide, how to compare the two copies and the flags that
+// choose one.
 func (a *App) cardBody(i int) string {
-	th := a.styles()
 	ly := a.layers[i]
+	lines := a.cardHead(ly)
+	var after *Stat
+	if g := groupOf(ly); g == groupPush || g == groupDecide {
+		st := a.Git.PRStat(a.pushedParent(i), ly.L)
+		after = &st
+	}
+	if d := a.diffLine(ly, after); d != "" {
+		lines = append(lines, d)
+	}
+	if ly.Src == "ask" {
+		lines = append(lines, a.decideLines(ly)...)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// cardHead is the top of every card: the title (branch, PR, owner, "(here)"),
+// the state's glyph and words, and the reason for the pull choice when it
+// needs one.
+func (a *App) cardHead(ly *Layer) []string {
+	th := a.styles()
 	title := th.Strong.Render(ly.Name)
 	if ly.PRNum != "" {
 		title += " " + th.Muted.Render("#"+ly.PRNum)
@@ -394,30 +403,53 @@ func (a *App) cardBody(i int) string {
 		title += " " + th.Muted.Render("(here)")
 	}
 	lines := []string{title, th.Glyph(ly.State) + " " + cardWords(ly)}
-	if ly.State == theme.Diverged && ly.Why != "" {
-		lines = append(lines, "  "+ly.Why) // why pull keeps, takes or asks
+	if w := whyWords(ly); w != "" {
+		lines = append(lines, "  "+w)
 	}
+	return lines
+}
+
+// whyWords is why pull keeps, takes or asks about a layer, for its card: the
+// flag you passed, or for a diverged layer, which side changed since the last
+// sync. Other layers' state says it.
+func whyWords(ly *Layer) string {
+	switch ly.Why {
+	case "--keep", "--take":
+		return "chosen with " + ly.Why + " " + ly.Name
+	}
+	if ly.State == theme.Diverged {
+		return ly.Why
+	}
+	return ""
+}
+
+// diffLine is a card's PR diff: its size now when known, and after, when
+// given, its size once pushed; "" when neither is known.
+func (a *App) diffLine(ly *Layer, after *Stat) string {
+	th := a.styles()
 	var diff []string
 	if ly.PR.Known {
 		diff = append(diff, th.Muted.Render("PR diff:")+" "+a.diffWords(ly.PR))
 	}
-	if g := groupOf(ly); g == groupPush || g == groupDecide {
+	if after != nil {
 		label := "after push:"
 		if !ly.PR.Known {
 			label = "PR diff after push:"
 		}
-		diff = append(diff, th.Muted.Render(label)+" "+a.diffWords(a.Git.PRStat(a.pushedParent(i), ly.L)))
+		diff = append(diff, th.Muted.Render(label)+" "+a.diffWords(*after))
 	}
-	if len(diff) > 0 {
-		lines = append(lines, strings.Join(diff, th.Muted.Render("  → ")))
+	return strings.Join(diff, th.Muted.Render("  → "))
+}
+
+// decideLines end a card for a layer to decide: how to compare the two copies,
+// and the flags that choose one.
+func (a *App) decideLines(ly *Layer) []string {
+	th := a.styles()
+	n := ly.Name
+	return []string{
+		th.Muted.Render("compare:") + sprintf(" git range-diff %s..%s %s..%s", short(ly.RB), short(ly.R), short(ly.LB), short(ly.L)),
+		"keep local: " + th.Strong.Render("--keep "+n) + "   take remote: " + th.Strong.Render("--take "+n),
 	}
-	if ly.Src == "ask" {
-		n := ly.Name
-		lines = append(lines,
-			th.Muted.Render("compare:")+sprintf(" git range-diff %s..%s %s..%s", short(ly.RB), short(ly.R), short(ly.LB), short(ly.L)),
-			"keep local: "+th.Strong.Render("--keep "+n)+"   take remote: "+th.Strong.Render("--take "+n))
-	}
-	return strings.Join(lines, "\n")
 }
 
 // ownerTag is the PR owner on a card: @me, dimmed, for you; a teammate's login

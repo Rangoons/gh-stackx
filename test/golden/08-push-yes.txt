@@ -1,8 +1,29 @@
 ========== push --yes
-PR       push       PR diff now        after push         check    branch
-         rewrite    -                  2f +2 -1           ok       b3
-         rewrite    -                  1f +1 -0           ok       b4
-         rewrite    -                  1f +1 -0           ok       b5
+Ahead of the remote.  5 layers · main on origin · local main is 1 commit behind
+
+Push sends local (3)
+╭────────────────────────────────────────────╮
+│ b5                                         │
+│ ↻ restacked: same changes, rebased locally │
+│ push: force                                │
+│ PR diff after push: 1 file, +1 −0          │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ b4                                         │
+│ ⇅ diverged: 1 edited, +0 local, +0 remote  │
+│   only local changed since last sync       │
+│ push: force                                │
+│ PR diff after push: 1 file, +1 −0          │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ b3 (here)                                  │
+│ ↑ ahead: 1 local commit, rebased           │
+│ push: force                                │
+│ PR diff after push: 2 files, +2 −1         │
+╰────────────────────────────────────────────╯
+
+Nothing to do  ✓ b2   ● b1 (merged, prunable)
+
 To <tmp>/sandbox/remote.git
  + <sha>...<sha> b3 -> b3 (forced update)
  + <sha>...<sha> b4 -> b4 (forced update)

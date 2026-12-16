@@ -1,31 +1,47 @@
 ========== pull again, resolve, continue
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
--        -                merged          prunable             no change    -                  -                  b1
--        -                behind          +1 remote            take remote  -                  1f +1 -0           b2
--        -                ahead           +1 local             keep local   -                  2f +4 -2           b3
--        -                restacked       same, rebased        keep local   -                  1f +1 -0           b4
--        -                restacked       same, rebased        keep local   -                  1f +2 -0           b5
+Out of sync.  5 layers · main on origin · local main is 1 commit behind
 
-Replaying b3 (local copy, 4 commits) onto <sha>
-Auto-merging f3
-CONFLICT (content): Merge conflict in f3
-error: could not apply <sha>... b3: me edits f3 line2
-Could not apply <sha>... b3: me edits f3 line2
+Pull takes the remote (1)
+╭────────────────────────────────────────────╮
+│ b2                                         │
+│ ↓ behind: 1 remote commit                  │
+╰────────────────────────────────────────────╯
+
+Pull keeps local (3)
+╭────────────────────────────────────────────╮
+│ b5                                         │
+│ ↻ restacked: same changes, rebased locally │
+│ replays 2 local commits onto b4            │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ b4                                         │
+│ ↻ restacked: same changes, rebased locally │
+│ replays 1 local commit onto b3             │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ b3 (here)                                  │
+│ ↑ ahead: 1 local commit                    │
+│ replays 4 local commits onto b2            │
+╰────────────────────────────────────────────╯
+
+Nothing to do  ● b1 (merged, prunable)
+
+✗ b3: conflict replaying 4 local commits onto b2
 
 Conflict while replaying b3. No branch has moved yet.
+Conflicted files:
+  f3
 Fix the files, git add them, then run: gh stackx pull --continue
 To give up: gh stackx pull --abort
 exit=3
-Replaying b4 (local copy, 1 commits) onto <sha>
-Replaying b5 (local copy, 2 commits) onto <sha>
+✓ b3: replayed 4 local commits onto b2
+✓ b4: replayed 1 local commit onto b3
+✓ b5: replayed 2 local commits onto b4
 Moved 4 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
 
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
--        -                merged          prunable             no change    -                  -                  b1
--        -                in sync         =                    no change    -                  -                  b2
--        -                diverged        2 edited, +1/+0      keep local   -                  2f +4 -2           b3
--        -                restacked       same, rebased        keep local   -                  1f +1 -0           b4
--        -                restacked       same, rebased        keep local   -                  1f +2 -0           b5
+Ahead of the remote.  5 layers · main on origin · local main is 1 commit behind
+Next: gh stackx push
+ok: continue: b3 ticked done, then the layers above
 line1
 line2 TEAMMATE+ME
 line3
