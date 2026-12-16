@@ -74,6 +74,15 @@ git() {
   local t; t=$(( $(cat "$ROOT/.clock") + 1 )); echo $t > "$ROOT/.clock"
   GIT_AUTHOR_DATE="@$((1767225600 + t)) +0000" GIT_COMMITTER_DATE="@$((1767225600 + t)) +0000" command git "$@"
 }
+# stackx keeps the same clock through STACKX_NOW, one tick per run, so the backups it takes are
+# dated by it and restore's list gives the same ages on every run.
+BIN=$X X=$ROOT/stackx
+cat > "$X" <<EOF
+#!/usr/bin/env bash
+t=\$(( \$(cat "$ROOT/.clock") + 1 )); echo \$t > "$ROOT/.clock"
+STACKX_NOW=\$((1767225600 + t)) exec "$BIN" "\$@"
+EOF
+chmod +x "$X"
 q() { "$@" >/dev/null 2>&1; }
 step() { printf '\n========== %s\n' "$*"; }
 FAILS=0
@@ -281,9 +290,14 @@ check "b3 shows 2 edited, +1 local" 'card b3 | grep -qxF "⇅ diverged: 2 edited
 step "prune merged b1 (non-tty without --yes, then --yes), then restore"
 stack_json b1
 $X prune
+echo $(( $(cat "$ROOT/.clock") + 2 * 24 * 3600 )) > "$ROOT/.clock"   # two days after the pulls' backups
 $X prune --yes
 git branch --list b1
-$X restore
+out=$($X restore); echo "$out"
+check "restore lists the backups under their count" 'echo "$out" | head -1 | grep -qxF "Backups (4)"'
+check "restore lists the newest first: prune's backup of b1, just now" 'echo "$out" | sed -n 2p | grep -qE "^  [0-9]{8}-[0-9]{6}-[0-9]+  just now  b1$"'
+check "restore lists each backup's age and branches" '[ "$(echo "$out" | grep -cE "^  [0-9]{8}-[0-9]{6}-[0-9]+  2d ago    b2, b3, b4, b5$")" = 2 ] && echo "$out" | grep -qE "^  [0-9]{8}-[0-9]{6}-[0-9]+  2d ago    b5$"'
+check "restore says how to restore one" 'echo "$out" | tail -1 | grep -qxF "Restore one: gh stackx restore <id>"'
 id=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | sed -E 's#refs/stackx/backup/([^/]+)/.*#\1#' | sort -u | tail -1)
 $X restore "$id" --yes
 git branch --list b1

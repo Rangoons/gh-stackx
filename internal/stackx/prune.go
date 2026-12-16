@@ -89,11 +89,7 @@ func (a *App) restore() error {
 			a.println("No backups.")
 			return nil
 		}
-		a.println("Backups (branches, id):")
-		for _, b := range backups {
-			a.printf("%4d %s\n", len(b.Branches), b.ID)
-		}
-		a.println("Restore one with: gh stackx restore <id>")
+		a.printBackups(backups)
 		return nil
 	}
 	if a.rebaseInProgress() {
@@ -157,6 +153,29 @@ func (a *App) restore() error {
 	return nil
 }
 
+// printBackups is restore's list (spec 2.6): newest first, a line per backup
+// with its id, its age and the branches it holds, then how to restore one.
+// Ages line up in a column; ids don't pad, so a list reads the same whatever
+// the process ids in them.
+func (a *App) printBackups(backups []backupReport) {
+	th := a.styles()
+	now := a.Now()
+	ages := make([]string, len(backups))
+	w := 0
+	for i, b := range backups {
+		ages[i] = backupAge(b.ID, now)
+		w = max(w, len(ages[i]))
+	}
+	a.println(th.Strong.Render("Backups") + " " + th.Muted.Render(sprintf("(%d)", len(backups))))
+	for i := len(backups) - 1; i >= 0; i-- {
+		b := backups[i]
+		age := th.Muted.Render(ages[i]) + strings.Repeat(" ", w-len(ages[i]))
+		a.println("  " + th.Strong.Render(b.ID) + "  " + age + "  " + strings.Join(b.Branches, ", "))
+	}
+	a.println()
+	a.println(th.Muted.Render("Restore one:") + " gh stackx restore <id>")
+}
+
 // backups lists every backup, oldest first, with the branches it holds.
 func (a *App) backups() []backupReport {
 	out, _ := a.Git.Run("for-each-ref", "--format=%(refname)", "refs/stackx/backup/")
@@ -174,14 +193,11 @@ func (a *App) backups() []backupReport {
 	return list
 }
 
-// backupTime is when backup id was taken, in UTC: its id starts with the local
-// time (newBackup), "" if it doesn't.
+// backupTime is when backup id was taken, in UTC, for the report; "" when its
+// id doesn't say.
 func backupTime(id string) string {
-	if len(id) < 15 {
-		return ""
-	}
-	t, err := time.ParseInLocation("20060102-150405", id[:15], time.Local)
-	if err != nil {
+	t, ok := backupTaken(id)
+	if !ok {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339)

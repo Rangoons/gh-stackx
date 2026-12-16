@@ -22,7 +22,7 @@ bash test/run.sh            # sandbox scenarios (needs jq); exits 1 if a check f
 UPDATE_GOLDEN=1 bash test/run.sh   # rewrite test/golden after an intended output change
 ```
 
-`test/run.sh` also compares the output of every step with `test/golden/NN-<step>.txt`, after normalising the sandbox path, backup ids and times, SHAs, and the git lines that differ between git versions (`hint:` advice, the `# ` in `Could not apply`) (a test clock dates the commits, so runs are repeatable; the script wraps `git` to advance it). An output change shows up as a golden diff: rewrite the goldens and commit them with the change, so the review sees the new output. Adding, removing or renaming a step renumbers the files after it.
+`test/run.sh` also compares the output of every step with `test/golden/NN-<step>.txt`, after normalising the sandbox path, backup ids and times, SHAs, and the git lines that differ between git versions (`hint:` advice, the `# ` in `Could not apply`) (a test clock dates the commits, so runs are repeatable; the script wraps `git` to advance it, and runs stackx on it through `STACKX_NOW`, a tick per run, so backups' ages repeat too). An output change shows up as a golden diff: rewrite the goldens and commit them with the change, so the review sees the new output. Adding, removing or renaming a step renumbers the files after it.
 
 Install locally: `gh extension remove stackx; gh extension install .` (the bash version may already hold the name).
 
@@ -32,6 +32,8 @@ Install locally: `gh extension remove stackx; gh extension install .` (the bash 
 - `STACKX_NO_GH=1`: skip the GitHub PR query.
 - `STACKX_PR_JSON=<file>`: read this as the PR query's response (`{"data":{"viewer":{"login":...},"repository":{"p<N>":{additions deletions changedFiles baseRefName author{login}}}}}`) instead of calling `gh api graphql`; takes precedence over `STACKX_NO_GH`. A missing file acts as a failed query.
 - `STACKX_STACKS_JSON=<file>`: read this as the stacks API response (`GET repos/{owner}/{repo}/stacks?pull_request=<n>`: `[{"number":7,"pull_requests":[{"number":11,"merged_at":null,"head":{"ref":"c1","sha":"..."}},...]}]`, bottom first) instead of calling `gh api`; takes precedence over `STACKX_NO_GH`, which otherwise skips the shape check. A missing file acts as a failed call.
+
+A fifth hook sets the clock: `STACKX_NOW=<unix seconds>` is the time stackx dates a new backup's id with and reckons restore's ages from (`App.Now`; Go tests set `Now` directly). Code never reads the wall clock any other way.
 
 The gh-stack commands stackx runs itself (`gh stack unstack --local` and `gh stack checkout <n>` when pull adds layers from the remote) go to a stub `gh` on `PATH` in the shape scenarios: it logs its arguments to `$GH_LOG` and, on checkout, creates the layers in `$CHECKOUT_LAYERS`, copies `$CHECKOUT_JSON` over `$STACKX_STACK_JSON` and switches to the top layer, as gh-stack does.
 
@@ -71,6 +73,7 @@ A Claude skill drives stackx (in the dotfiles, `claude/.claude/skills/gh-stackx/
     - After `Moved <n> branch(es). Backup: ...`, pull prints the verdict line, status's notes and `Next: <command>` in place of the table.
     - Push's groups: `Blocked (<n>)`, then `Push sends local (<n>)`. A push card holds `push: new branch`, `push: fast-forward` or `push: force`, then ` · ` and the owner note when the PR isn't yours (`adds 2 commits to @alice's PR`, `rewrites @alice's PR`, `owner unknown`, `owner unknown: couldn't reach GitHub`); status's PR diff line; `PR base is <b>, stack parent is <b>`; and each block as `✗ <note>`, its words unchanged (`does not contain its parent ...`, `the remote has changes you don't (...)`, `PR diff would grow from ...`). Gone: the table's `-> <notes>` lines and `BLOCK`.
     - Unchanged: push's refusals (`out of sync: ...`, the shapes), `Nothing to push: ...`, the `Not your PR: ...` and `owner unknown: ...` lines above the confirmation, git's push output and `Pushed <n> branches.`; pull's `Adding the remote's layers ...`, `Moved ...`, `No branch needed to move.`, `Nothing to pull.`, `Dry run: nothing changed.`, `not on parent: ...` and its refusals.
+  - Restore's list (#28, spec 2.6) replaces `Backups (branches, id):` and its count-and-id lines: `Backups (<n>)`, then a line per backup, newest first, `  <id>  <age>  <branch>, <branch>`, the age in its largest whole unit (`just now`, `5m ago`, `3h ago`, `2d ago`), then a blank line and `Restore one: gh stackx restore <id>` (was `Restore one with: ...`). `No backups.` and restoring one are unchanged; `--json`'s `backups` stay oldest first, with `created` for the age.
 
 When a command, flag, exit code or output line the skill quotes changes, update `SKILL.md` in the same change.
 

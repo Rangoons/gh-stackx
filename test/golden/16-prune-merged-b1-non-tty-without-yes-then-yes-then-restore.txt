@@ -6,12 +6,17 @@ Merged on GitHub, still local:
   b1
 Deleted b1
 Backup: <backup-id> (gh stackx restore <backup-id>)
-Backups (branches, id):
-   4 <backup-id>
-   1 <backup-id>
-   4 <backup-id>
-   1 <backup-id>
-Restore one with: gh stackx restore <id>
+Backups (4)
+  <backup-id>  just now  b1
+  <backup-id>  2d ago    b2, b3, b4, b5
+  <backup-id>  2d ago    b5
+  <backup-id>  2d ago    b2, b3, b4, b5
+
+Restore one: gh stackx restore <id>
+ok: restore lists the backups under their count
+ok: restore lists the newest first: prune's backup of b1, just now
+ok: restore lists each backup's age and branches
+ok: restore says how to restore one
   b1: none -> <sha>
 Restored 1 branches from <backup-id>.
   b1

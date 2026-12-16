@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Rangoons/gh-stackx/internal/theme"
 )
@@ -96,6 +98,9 @@ type App struct {
 	// Theme styles what goes to Out. Leave it nil: styles() builds it from Out on
 	// first use, plain when Out isn't a terminal or NO_COLOR is set.
 	Theme *theme.Theme
+	// Now is the time: when a backup is taken, and how old restore's list says
+	// each one is. New sets the wall clock, or STACKX_NOW (unix seconds; tests).
+	Now func() time.Time
 
 	commonDir string
 	wtGitDir  string
@@ -131,7 +136,7 @@ type App struct {
 
 // New prepares an App for the repository at dir.
 func New(dir string, opt Options) (*App, error) {
-	a := &App{Opt: opt, Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Git: &Git{Dir: dir}}
+	a := &App{Opt: opt, Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Git: &Git{Dir: dir}, Now: clock(os.Getenv("STACKX_NOW"))}
 	if opt.JSON {
 		// stdout carries only the report. Every base is placed, as pull places
 		// them, so the report has both sides' bases for in-sync layers too.
@@ -156,6 +161,15 @@ func New(dir string, opt Options) (*App, error) {
 	a.statePath = filepath.Join(sd, "pull-state")
 	a.backupID = opt.BackupID
 	return a, nil
+}
+
+// clock is the wall clock, or with STACKX_NOW set (unix seconds), that moment:
+// a test hook, so backups are dated by the tests' clock and their ages repeat.
+func clock(env string) func() time.Time {
+	if s, err := strconv.ParseInt(env, 10, 64); err == nil {
+		return func() time.Time { return time.Unix(s, 0) }
+	}
+	return time.Now
 }
 
 func (a *App) printf(format string, args ...any) { fmt.Fprintf(a.Out, format, args...) }

@@ -115,7 +115,7 @@ here; golden-output tests take its place (2.1).
 - [x] **2.5 Plans and progress** (#27). `push` and `pull` show their plan in the same
       style. Replays show one line per layer that ticks to done. A conflict
       prints the conflicted files and the two commands, not git's hint block.
-- [ ] **2.6 Restore list** (#28): id, age ("3h ago"), branch names.
+- [x] **2.6 Restore list** (#28): id, age ("3h ago"), branch names.
 - [ ] **2.7 Plain mode** (#29). Without a terminal, or with `NO_COLOR`, output is the
       same new layout with no escape codes (**D4**); today's fixed-width table
       is retired. Scripts that need stable output use `--json`.
