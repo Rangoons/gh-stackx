@@ -22,13 +22,15 @@ if [ -z "${STACKX_TEST_ROOT:-}" ]; then
   # Normalise what differs between runs and machines: the sandbox path (also as the shell's
   # physical path, /private/var on macOS), backup ids (time and pid), SHAs (a test clock dates the
   # commits, so these are stable already; normalising keeps golden diffs to output changes), and
-  # git's "hint:" advice, whose wording changes between git versions.
+  # git's "hint:" advice and the "# " newer git puts in "Could not apply", which change between
+  # git versions.
   real=$(cd "$OUT" && pwd -P)
   OUT="$OUT" REAL="$real" perl -pe '
     s/\Q$ENV{REAL}\E/<tmp>/g; s/\Q$ENV{OUT}\E/<tmp>/g;
     s/\b\d{8}-\d{6}-\d+\b/<backup-id>/g;
     s/\b[0-9a-f]{7,40}\b/<sha>/g;
     $_ = "" if /^hint: /;
+    s/^(Could not apply <sha>\.\.\. )# /$1/;   # newer git puts "# " before the subject
   ' "$OUT/run.log" > "$OUT/run.norm"
   mkdir "$OUT/golden"
   # One file per step, numbered in run order and named after the step; lines before the first

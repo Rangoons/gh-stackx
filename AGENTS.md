@@ -22,7 +22,7 @@ bash test/run.sh            # sandbox scenarios; exits 1 if a check fails or out
 UPDATE_GOLDEN=1 bash test/run.sh   # rewrite test/golden after an intended output change
 ```
 
-`test/run.sh` also compares the output of every step with `test/golden/NN-<step>.txt`, after normalising the sandbox path, backup ids, SHAs and git's `hint:` lines (a test clock dates the commits, so runs are repeatable; the script wraps `git` to advance it). An output change shows up as a golden diff: rewrite the goldens and commit them with the change, so the review sees the new output. Adding, removing or renaming a step renumbers the files after it.
+`test/run.sh` also compares the output of every step with `test/golden/NN-<step>.txt`, after normalising the sandbox path, backup ids, SHAs, and the git lines that differ between git versions (`hint:` advice, the `# ` in `Could not apply`) (a test clock dates the commits, so runs are repeatable; the script wraps `git` to advance it). An output change shows up as a golden diff: rewrite the goldens and commit them with the change, so the review sees the new output. Adding, removing or renaming a step renumbers the files after it.
 
 Install locally: `gh extension remove stackx; gh extension install .` (the bash version may already hold the name).
 
