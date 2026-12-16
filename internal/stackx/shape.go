@@ -173,11 +173,19 @@ func (a *App) localNames() []string {
 	return out
 }
 
-// printShapesDiffer shows both shapes.
+// bothShapes is the lines showing both shapes when they differ.
+func (a *App) bothShapes() []string {
+	return []string{
+		"The remote's stack differs from yours:",
+		"  local:  " + shapeLine(a.localNames()),
+		"  remote: " + shapeLine(a.shape.names),
+	}
+}
+
 func (a *App) printShapesDiffer() {
-	a.println("The remote's stack differs from yours:")
-	a.printf("  local:  %s\n", shapeLine(a.localNames()))
-	a.printf("  remote: %s\n", shapeLine(a.shape.names))
+	for _, l := range a.bothShapes() {
+		a.println(l)
+	}
 }
 
 // checkImport refuses a pull when the remote's shape extends yours above

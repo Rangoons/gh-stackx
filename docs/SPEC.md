@@ -99,15 +99,17 @@ here; golden-output tests take its place (2.1).
       (**D3**), so output follows each person's terminal theme: no hex values,
       no light/dark detection. Meaning never rests on colour alone: every state
       also has a glyph or a word.
-- [ ] **2.4 Status view** (#23). Chosen by prototype (#6, layout E on branch
+- [x] **2.4 Status view** (#23). Chosen by prototype (#6, layout E on branch
       `prototype/status-view`). A verdict line ("Out of sync." / "Ahead of the
-      remote." / "In sync."), then cards grouped under *You decide*, *Pull
-      takes the remote*, *Push sends local*, in that order, stack order inside
-      each. A card: branch, PR, owner (`@me` dimmed, teammates coloured),
+      remote." / "In sync.", or "Shapes differ." when pull and push refuse for
+      the shapes), then cards grouped under *You decide*, *Pull
+      takes the remote*, *Push sends local*, in that order, top layer first
+      inside each. A card: branch, PR, owner (`@me` dimmed, teammates coloured),
       "(here)" for the current branch; a state glyph and the state in words;
       "PR diff: 6 files, +210 −40 → after push: …"; for decide, the `--keep`
       and `--take` flags. Layers needing nothing collapse to one "Nothing to
-      do" line (merged ones marked prunable). Footer: the single next command.
+      do" line (merged ones marked prunable). Footer: the single next command
+      (a restack first when a layer to pull isn't on its parent).
       Header facts (layer count, trunk, remote, how far local trunk is behind)
       sit on the verdict line. Plain mode keeps the borders, drops colour.
 - [ ] **2.5 Plans and progress** (#27). `push` and `pull` show their plan in the same

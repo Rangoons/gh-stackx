@@ -1,11 +1,24 @@
 ========== shape: an unsubmitted local layer on top doesn't count
-trunk main, remote origin
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  1f +2 -0           c3
-#14      -                restacked       same, rebased        keep local   -                  1f +1 -0           c4
--        -                new             not on the remote    keep local   -                  1f +1 -0           c5
+Ahead of the remote.  5 layers · main on origin
+
+Push sends local (3)
+╭────────────────────────────────────────────╮
+│ c5 (here)                                  │
+│ + new: not on the remote                   │
+│ PR diff after push: 1 file, +1 −0          │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ c4 #14                                     │
+│ ↻ restacked: same changes, rebased locally │
+│ PR diff after push: 1 file, +1 −0          │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ c3 #13                                     │
+│ ↑ ahead: 1 local commit                    │
+│ PR diff after push: 1 file, +2 −0          │
+╰────────────────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
 
 Next: gh stackx push
 ok: status exits 0

@@ -52,7 +52,7 @@ type Theme struct {
 	Decide   Style // needs you: diverged, missing, decide, blocks
 	Teammate Style // another PR owner's login
 	Muted    Style // secondary facts: @me, PR numbers, "(here)", unchanged diffs
-	Strong   Style // branch names, verdicts, flags to type
+	Strong   Style // branch names, flags to type (a verdict is its side's style, Bold)
 	Added    Style // lines added in a diff
 	Removed  Style // lines removed in a diff
 
@@ -121,8 +121,26 @@ func ansi(n int) lipgloss.Color {
 	return lipgloss.Color(strconv.Itoa(n))
 }
 
+// Bold is the style in bold as well, such as a verdict in its side's colour.
+func (s Style) Bold() Style { return Style{s.s.Bold(true), s.plain} }
+
 // Card draws body in a rounded box. Plain mode keeps the border.
-func (t *Theme) Card(body string) string { return t.card.Render(body) }
+func (t *Theme) Card(body string) string { return t.Cards(body)[0] }
+
+// Cards draws each body in a rounded box, every box as wide as the widest
+// body, so a column of cards lines up. Plain mode keeps the borders.
+func (t *Theme) Cards(bodies ...string) []string {
+	w := 0
+	for _, b := range bodies {
+		w = max(w, lipgloss.Width(b))
+	}
+	st := t.card.Width(w + t.card.GetHorizontalPadding())
+	out := make([]string, len(bodies))
+	for i, b := range bodies {
+		out[i] = st.Render(b)
+	}
+	return out
+}
 
 // For returns the theme for an output: colour on a terminal, plain otherwise
 // (a pipe, a file, a buffer) or with NO_COLOR set.

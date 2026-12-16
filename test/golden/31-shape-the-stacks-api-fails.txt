@@ -3,14 +3,11 @@ fatal: ambiguous argument 'origin/c4': unknown revision or path not in the worki
 Use '--' to separate paths from revisions, like this:
 'git <command> [<revision>...] -- [<file>...]'
 warning: couldn't check the stack's shape on GitHub: open <tmp>/sandbox/missing.json: no such file or directory
-trunk main, remote origin
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                in sync         =                    no change    -                  -                  c3
-#14      -                missing         -                    no change    -                  -                  c4
+In sync.  4 layers · main on origin
 
-Local matches the remote.
+Nothing to do  ? c4 (missing)   ✓ c3 (here)   ✓ c2   ✓ c1
+
+Next: nothing to do
 ok: status exits 0
 ok: warns
 ok: carries on with the local shape

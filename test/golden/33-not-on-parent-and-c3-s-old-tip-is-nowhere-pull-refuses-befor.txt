@@ -1,16 +1,18 @@
 ========== not on parent, and c3's old tip is nowhere: pull refuses before changing anything
-trunk main, remote origin
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                merged          prunable             no change    -                  -                  c1
-#12      me               in sync         =                    no change    1f +1 -0           -                  c2
-#13      me               in sync         =                    no change    1f +1 -0           -                  c3
-#14      alice            remote-only     not local            take remote  4f +4 -0           -                  c4
+Out of sync.  4 layers · main on origin · local main is 1 commit behind
 
-Local main is behind origin/main by 1 commit(s): git fetch origin main:main
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14 · @alice                                 │
+│ ⇣ remote-only: added to the stack on the remote │
+│ PR diff: 4 files, +4 −0                         │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c3 (here)   ✓ c2   ● c1 (merged, prunable)
+
 not on parent: c4 doesn't contain c3 on the remote; ask @alice to restack it
-The remote's stack has layers yours lacks: c4.
-Next: gh stackx pull
-Merged branches still exist locally: gh stackx prune
+
+Next: ask @alice to restack c4
 ok: status flags c4 as not on parent, naming its owner
 PR       author           state           vs remote            pull         PR diff now        if pushed          branch
 #11      -                merged          prunable             no change    -                  -                  c1

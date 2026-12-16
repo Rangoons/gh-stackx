@@ -1,15 +1,16 @@
 ========== not on parent: teammate's new c4 on the pre-merge c3; c3's old tip is in my reflogs
-trunk main, remote origin
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                merged          prunable             no change    -                  -                  c1
-#12      me               in sync         =                    no change    1f +1 -0           -                  c2
-#13      me               in sync         =                    no change    1f +1 -0           -                  c3
-#14      alice            remote-only     not local            take remote  4f +4 -0           -                  c4
+Out of sync.  4 layers · main on origin · local main is 1 commit behind
 
-Local main is behind origin/main by 1 commit(s): git fetch origin main:main
-The remote's stack has layers yours lacks: c4.
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14 · @alice                                 │
+│ ⇣ remote-only: added to the stack on the remote │
+│ PR diff: 4 files, +4 −0                         │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c3 (here)   ✓ c2   ● c1 (merged, prunable)
+
 Next: gh stackx pull
-Merged branches still exist locally: gh stackx prune
 ok: status exits 0
 ok: status doesn't flag c4: pull can place it on c3's old tip
 PR       author           state           vs remote            pull         PR diff now        if pushed          branch

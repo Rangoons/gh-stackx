@@ -31,4 +31,4 @@ line2 TEAMMATE+ME
 line3
 b3 change
 b3 more
-ok: b3 shows 2 edited, +1/+0
+ok: b3 shows 2 edited, +1 local

@@ -77,6 +77,15 @@ q() { "$@" >/dev/null 2>&1; }
 step() { printf '\n========== %s\n' "$*"; }
 FAILS=0
 check() { if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; FAILS=$((FAILS + 1)); fi; }
+# card <branch>: from status's output in $out, the heading of the group holding <branch>'s card,
+# then the card's lines without their border.
+card() {
+  echo "$out" | awk -v b="$1" '
+    /^(You decide|Pull takes the remote|Push sends local) \(/ { g = $0; sub(/ \(.*/, "", g) }
+    /^╭/ { n = 0; buf = "" }
+    /^│/ { l = $0; sub(/^│ /, "", l); sub(/ *│$/, "", l); if (++n == 1) { split(l, w, " "); t = w[1] }; buf = buf l "\n" }
+    /^╰/ { if (t == b) printf "%s\n%s", g, buf }'
+}
 
 git init -q --bare -b main remote.git
 git clone -q remote.git me 2>/dev/null
@@ -145,15 +154,19 @@ git fetch -q origin
 
 step "status after teammate restack + my local work"
 out=$($X status --no-fetch 2>&1 || true); echo "$out"
-check "b2 restacked on the remote: pull takes the remote" 'echo "$out" | grep -qE "^- +- +restacked +same, rebased +take remote .* b2$"'
-check "b3 ahead, rebased: pull keeps local" 'echo "$out" | grep -qE "^- +- +ahead +\+1 local, rebased +keep local .* b3$"'
-check "header says vs remote" 'echo "$out" | grep -qE "^PR +author +state +vs remote +pull "'
+check "verdict line: out of sync, with the header facts" '[ "$(echo "$out" | head -1)" = "Out of sync.  5 layers · main on origin · local main is 1 commit behind" ]'
+check "b2 restacked on the remote: pull takes the remote" '[ "$(card b2 | head -1)" = "Pull takes the remote" ] && card b2 | grep -qxF "↻ restacked: same changes, rebased on the remote"'
+check "b3 ahead, rebased: push sends local" '[ "$(card b3 | head -1)" = "Push sends local" ] && card b3 | grep -qxF "↑ ahead: 1 local commit, rebased"'
+check "b3 is here" 'card b3 | grep -qxF "b3 (here)"'
+check "merged b1 needs nothing, prunable" 'echo "$out" | grep -qxF "Nothing to do  ● b1 (merged, prunable)"'
 
 step "no last sync for b4 -> pull must ask (expect exit 3)"
 git update-ref -d refs/stackx/synced/b4; git update-ref -d refs/stackx/synced-base/b4
 out=$($X status --no-fetch 2>&1 || true); echo "$out"
-check "status: decide block" 'echo "$out" | grep -qxF "Decide: these layers changed on both sides. Compare with" && echo "$out" | grep -qF "(local wins) or --take <branch> (remote wins):"'
-check "status: b4 has no last sync" 'echo "$out" | grep -qE "^  b4: no last sync; range-diff "'
+check "status: b4 to decide, with the flags" '[ "$(card b4 | head -1)" = "You decide" ] && card b4 | grep -qxF "keep local: --keep b4   take remote: --take b4"'
+check "status: b4 has no last sync" 'card b4 | grep -qxF "  no last sync"'
+check "status: b4's range-diff" 'card b4 | grep -qE "^compare: git range-diff [0-9a-f]+\.\.[0-9a-f]+ [0-9a-f]+\.\.[0-9a-f]+$"'
+check "status: next is the decision" 'echo "$out" | grep -qxF "Next: gh stackx pull --keep b4 or --take b4"'
 set +e; out=$($X pull --no-fetch 2>&1); rc=$?; set -e; echo "$out"; echo "exit=$rc"
 check "pull: b4 is decide" 'echo "$out" | grep -qE "^- +- +diverged +1 edited, \+0/\+0 +decide .* b4$"'
 check "pull: b4 has no last sync" 'echo "$out" | grep -qE "^b4: no last sync\. Compare: git range-diff "'
@@ -210,7 +223,7 @@ git show b3:f3
 # b3's three GitHub commits were replayed onto the teammate's b2: the f4 one is
 # unchanged, the two small f3 ones changed context, and one commit is new (#10).
 out=$($X status --no-fetch 2>&1 || true)
-check "b3 shows 2 edited, +1/+0" 'printf "%s\n" "$out" | grep -E "diverged +2 edited, \+1/\+0 .* b3$" >/dev/null'
+check "b3 shows 2 edited, +1 local" 'card b3 | grep -qxF "⇅ diverged: 2 edited, +1 local, +0 remote"'
 
 step "prune merged b1 (non-tty without --yes, then --yes), then restore"
 stack_json b1
@@ -403,8 +416,7 @@ LAYERS="c1 c2 c3 c4" OUT_JSON=$CHECKOUT_JSON stack_json3
 : > "$GH_LOG"
 shape_run status --no-fetch
 check "status exits 0" '[ $rc = 0 ]'
-check "c4 is a remote-only row" 'echo "$out" | grep -qE "^#14 +- +remote-only +not local +take remote .* c4$"'
-check "says the remote has more layers" 'echo "$out" | grep -qxF "The remote'"'"'s stack has layers yours lacks: c4."'
+check "c4: remote-only, added on the remote, for pull to take" '[ "$(card c4 | head -1)" = "Pull takes the remote" ] && card c4 | grep -qxF "⇣ remote-only: added to the stack on the remote" && card c4 | grep -qxF "c4 #14"'
 check "next is pull" 'echo "$out" | grep -qxF "Next: gh stackx pull"'
 shape_run push --no-fetch --yes
 check "push exits 4" '[ $rc = 4 ]'
@@ -517,7 +529,7 @@ LAYERS="c1 c2 c3 c4" stack_json3
 out=$(STACKX_STACKS_JSON=$ROOT/missing.json $X status --no-fetch 2>&1); rc=$?; echo "$out"
 check "status exits 0" '[ $rc = 0 ]'
 check "warns" 'echo "$out" | grep -q "^warning: couldn'"'"'t check the stack'"'"'s shape on GitHub"'
-check "carries on with the local shape" 'echo "$out" | grep -qE " c4$" && ! echo "$out" | grep -q "layers yours lacks"'
+check "carries on with the local shape" 'echo "$out" | grep -qF "? c4 (missing)" && ! echo "$out" | grep -q "added to the stack on the remote"'
 unset PRS STACKX_STACKS_JSON GH_LOG CHECKOUT_LAYERS CHECKOUT_JSON
 
 # A teammate's new top layer c4 sits on c3 from before c1 was squash-merged and GitHub
@@ -595,7 +607,6 @@ fixture_json() { # <fixture name>
       -e "s/8211910e1405e47b7e774ee054a2566aee5fd750/$(git rev-parse b3)/g" \
       "$FIX/$1.json" > "$STACKX_STACK_JSON"
 }
-row() { grep -E " $1\$" "$ROOT/real.out"; }
 
 step "real fixture: stack built locally, never pushed (no head, no pr)"
 cd "$ROOT"; rm -rf real real.git
@@ -606,14 +617,19 @@ export STACKX_STACK_JSON=$ROOT/real.json
 fixture_json local
 set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
 check "status exits 0" '[ $rc = 0 ]'
-check "b1 is new, no PR" 'row b1 | grep -qE "^- +- +new +not on the remote +keep local "'
-check "b3 is new, no PR" 'row b3 | grep -qE "^- +- +new"'
+out=$(cat "$ROOT/real.out")
+check "b1 is new, no PR" '[ "$(card b1 | head -1)" = "Push sends local" ] && [ "$(card b1 | sed -n 2p)" = b1 ] && card b1 | grep -qxF "+ new: not on the remote"'
+check "b3 is new, no PR" '[ "$(card b3 | sed -n 2p)" = "b3 (here)" ] && card b3 | grep -qxF "+ new: not on the remote"'
 
 step "real fixture: submitted, three PRs"
 git push -q origin b1 b2 b3; git fetch -q origin
 fixture_json submitted
 set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
 check "status exits 0" '[ $rc = 0 ]'
+check "every layer in sync" 'grep -qxF "Nothing to do  ✓ b3 (here)   ✓ b2   ✓ b1" "$ROOT/real.out"'
+# Every layer is in sync, so status shows no card, and no PR number: pull's table does.
+out=$($X pull --no-fetch --dry-run 2>&1); echo "$out"
+row() { echo "$out" | grep -E " $1\$"; }
 check "b1 shows PR #1, in sync" 'row b1 | grep -qE "^#1 +- +in sync += +no change "'
 check "b2 shows PR #2" 'row b2 | grep -qE "^#2 "'
 check "b3 shows PR #3" 'row b3 | grep -qE "^#3 "'
@@ -622,7 +638,7 @@ step "real fixture: b1 merged on GitHub (isMerged true before any sync)"
 fixture_json after-merge
 set +e; $X status --no-fetch > "$ROOT/real.out" 2>&1; rc=$?; set -e; cat "$ROOT/real.out"
 check "status exits 0" '[ $rc = 0 ]'
-check "b1 is merged and prunable" 'row b1 | grep -qE "^#1 +- +merged +prunable"'
+check "b1 is merged and prunable" 'grep -qxF "Nothing to do  ✓ b3 (here)   ✓ b2   ● b1 (merged, prunable)" "$ROOT/real.out"'
 
 step "real gh-stack: branch in no stack (gh stack view exits 2)"
 mkdir -p "$ROOT/fakebin"

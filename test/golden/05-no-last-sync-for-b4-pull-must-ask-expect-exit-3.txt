@@ -1,21 +1,40 @@
 ========== no last sync for b4 -> pull must ask (expect exit 3)
-trunk main, remote origin
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
--        -                merged          prunable             no change    -                  -                  b1
--        -                restacked       same, rebased        take remote  -                  2f +2 -0           b2
--        -                ahead           +1 local, rebased    keep local   -                  2f +2 -1           b3
--        -                diverged        1 edited, +0/+0      decide       -                  1f +1 -0           b4
--        -                restacked       same, rebased        take remote  -                  1f +1 -0           b5
+Out of sync.  5 layers · main on origin · local main is 1 commit behind
 
-Local main is behind origin/main by 1 commit(s): git fetch origin main:main
-Decide: these layers changed on both sides. Compare with
-  git range-diff <remote-base>..origin/<branch> <local-base>..<branch>
-then run pull with --keep <branch> (local wins) or --take <branch> (remote wins):
-  b4: no last sync; range-diff <sha>..<sha> <sha>..<sha>
-Next: gh stackx pull
-Merged branches still exist locally: gh stackx prune
-ok: status: decide block
+You decide (1)
+╭───────────────────────────────────────────────────────────────────────╮
+│ b4                                                                    │
+│ ⇅ diverged: 1 edited, +0 local, +0 remote                             │
+│   no last sync                                                        │
+│ PR diff after push: 1 file, +1 −0                                     │
+│ compare: git range-diff <sha>..<sha> <sha>..<sha> │
+│ keep local: --keep b4   take remote: --take b4                        │
+╰───────────────────────────────────────────────────────────────────────╯
+
+Pull takes the remote (2)
+╭───────────────────────────────────────────────────────────────────────╮
+│ b5                                                                    │
+│ ↻ restacked: same changes, rebased on the remote                      │
+╰───────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────────────────────────────────────────╮
+│ b2                                                                    │
+│ ↻ restacked: same changes, rebased on the remote                      │
+╰───────────────────────────────────────────────────────────────────────╯
+
+Push sends local (1)
+╭───────────────────────────────────────────────────────────────────────╮
+│ b3 (here)                                                             │
+│ ↑ ahead: 1 local commit, rebased                                      │
+│ PR diff after push: 2 files, +2 −1                                    │
+╰───────────────────────────────────────────────────────────────────────╯
+
+Nothing to do  ● b1 (merged, prunable)
+
+Next: gh stackx pull --keep b4 or --take b4
+ok: status: b4 to decide, with the flags
 ok: status: b4 has no last sync
+ok: status: b4's range-diff
+ok: status: next is the decision
 PR       author           state           vs remote            pull         PR diff now        if pushed          branch
 -        -                merged          prunable             no change    -                  -                  b1
 -        -                restacked       same, rebased        take remote  -                  2f +2 -0           b2
