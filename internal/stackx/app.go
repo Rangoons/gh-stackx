@@ -13,6 +13,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/Rangoons/gh-stackx/internal/theme"
 )
 
 // ExitError ends the program with Code. An empty Msg prints nothing.
@@ -84,6 +86,9 @@ type App struct {
 	Err io.Writer
 	In  io.Reader
 	Git *Git
+	// Theme styles what goes to Out. Leave it nil: styles() builds it from Out on
+	// first use, plain when Out isn't a terminal or NO_COLOR is set.
+	Theme *theme.Theme
 
 	commonDir string
 	wtGitDir  string
@@ -191,6 +196,15 @@ func (a *App) fetch() error {
 		return die("git fetch %s failed", a.remote)
 	}
 	return nil
+}
+
+// styles is the theme for Out, built from Out the first time it is needed, so
+// an App whose Out is a buffer (as in tests) renders plain.
+func (a *App) styles() *theme.Theme {
+	if a.Theme == nil {
+		a.Theme = theme.For(a.Out)
+	}
+	return a.Theme
 }
 
 func isTerminal(f *os.File) bool {

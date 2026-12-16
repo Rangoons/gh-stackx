@@ -43,7 +43,7 @@ Push a `v*` tag on `main` (e.g. `git tag v0.3.0 && git push origin v0.3.0`). `.g
 
 ## Layout
 
-Follows gh-stack's conventions so the two read alike: `main.go` calls `cmd.Execute()`; one cobra command per file in `cmd/`; the engine in `internal/stackx`, which shells out to git through `internal/stackx/git.go`.
+Follows gh-stack's conventions so the two read alike: `main.go` calls `cmd.Execute()`; one cobra command per file in `cmd/`; the engine in `internal/stackx`, which shells out to git through `internal/stackx/git.go`. Every style lives in `internal/theme` (spec 2.3): code elsewhere renders through `a.styles()` (the theme for `a.Out`, plain unless it is a terminal) and its meaning-named styles (`Push`, `Pull`, `Decide`, ...), state glyphs and words, and `Card`; it never names a colour, imports lipgloss or writes an escape code, and a test in `internal/theme` fails if it does. Colours are the 16 ANSI indexes only, through `ansi(n)`.
 
 ## Contract with the skill
 

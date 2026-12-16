@@ -94,7 +94,7 @@ here; golden-output tests take its place (2.1).
       *Done when* the output matches `docs/json.md` (drop its "planned"
       banner), golden tests cover it, and `SKILL.md` reads JSON instead of the
       table.
-- [ ] **2.3 Theme** (#26). One `internal/theme` package holds every style; nothing
+- [x] **2.3 Theme** (#26). One `internal/theme` package holds every style; nothing
       else names a colour. Colours are the terminal's own 16 ANSI colours
       (**D3**), so output follows each person's terminal theme: no hex values,
       no light/dark detection. Meaning never rests on colour alone: every state
