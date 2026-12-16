@@ -11,3 +11,11 @@ Next: nothing to do
 ok: status exits 0
 ok: warns
 ok: carries on with the local shape
+{"version":1,"command":"status","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"in-sync","next":"none","shape":"unknown","warnings":["couldn't check the stack's shape on GitHub: open <tmp>/sandbox/missing.json: no such file or directory"]}
+{"name":"c1","current":false,"pr":{"number":11,"url":null,"owner":null,"mine":null},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":{"number":12,"url":null,"owner":null,"mine":null},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":{"number":13,"url":null,"owner":null,"mine":null},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c4","current":false,"pr":{"number":14,"url":null,"owner":null,"mine":null},"state":"missing","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":"no local or remote branch","diff":{"now":null,"afterPush":null},"local":null,"remote":null,"lastSync":null}
+exit=0
+ok: status --json: the shape unknown, and the warning in the report
+ok: status --json: no warning on stderr

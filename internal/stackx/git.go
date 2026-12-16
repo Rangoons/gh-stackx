@@ -3,6 +3,7 @@ package stackx
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -47,12 +48,13 @@ func (g *Git) Combined(env []string, args ...string) (string, error) {
 	return string(out), err
 }
 
-// Passthrough runs git with the user's terminal attached and returns its exit code.
-func (g *Git) Passthrough(args ...string) int {
+// Passthrough runs git with the user's terminal attached, its stdout going to
+// stdout, and returns its exit code.
+func (g *Git) Passthrough(stdout io.Writer, args ...string) int {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = g.Dir
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {

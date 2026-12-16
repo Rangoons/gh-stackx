@@ -1,0 +1,32 @@
+========== pull --json: a conflict, abort, then two conflicts in a row, and continue
+{"version":1,"command":"pull","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"out-of-sync","next":"pull","shape":"unknown","warnings":[],"pull":{"applied":false,"backup":null,"moved":[],"shapeImported":false,"conflict":{"layer":"c2","files":["g2"]}}}
+{"name":"c1","current":false,"pr":null,"state":"behind","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":1,"edited":0},"pullChoice":"take-remote","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":null,"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":null,"state":"ahead","rebased":true,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+exit=3
+ok: exits 3 on the conflict
+ok: the conflict: c2, in g2; nothing applied or moved
+ok: layers as they were: c1 behind, c2 and c3 kept local
+{"version":1,"command":"pull","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"out-of-sync","next":"pull","shape":"unknown","warnings":[],"pull":{"applied":false,"backup":null,"moved":[],"shapeImported":false,"conflict":null}}
+{"name":"c1","current":false,"pr":null,"state":"behind","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":1,"edited":0},"pullChoice":"take-remote","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":null,"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":null,"state":"ahead","rebased":true,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+exit=0
+ok: abort exits 0, no branch moved
+ok: abort: nothing applied; back on c3
+{"version":1,"command":"pull","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"out-of-sync","next":"pull","shape":"unknown","warnings":[],"pull":{"applied":false,"backup":null,"moved":[],"shapeImported":false,"conflict":{"layer":"c3","files":["g3"]}}}
+{"name":"c1","current":false,"pr":null,"state":"behind","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":1,"edited":0},"pullChoice":"take-remote","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":null,"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":false,"pr":null,"state":"ahead","rebased":true,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+exit=3
+ok: continue exits 3 on the next conflict
+ok: the next conflict: c3, in g3
+ok: continue reads the stack the pull started from (gh stack can't, mid-rebase)
+{"version":1,"command":"pull","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"ahead","next":"push","shape":"unknown","warnings":[],"pull":{"applied":true,"backup":"<backup-id>","moved":["c1","c2","c3"],"shapeImported":false,"conflict":null}}
+{"name":"c1","current":false,"pr":null,"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":null,"state":"diverged","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":1},"pullChoice":"keep-local","why":"only local changed since last sync","diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":null,"state":"diverged","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":1},"pullChoice":"keep-local","why":"only local changed since last sync","diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+exit=0
+ok: continue exits 0
+ok: applied: every branch moved, with a backup
+ok: the layers after the pull: c1 in sync; c2 and c3, edited by the resolutions, to push

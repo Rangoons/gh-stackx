@@ -46,6 +46,7 @@ Useful flags:
 - `push`, `prune`, `restore`: `-y`/`--yes` skips the prompt. Without a terminal and without `--yes`, they print the plan and change nothing.
 - `status`, `pull`, `push`: `--no-fetch` uses the remote-tracking refs as they are.
 - `--remote <name>` on any command picks the remote (default: `remote.pushDefault`, or the only remote).
+- `--json` on any command prints one JSON object instead, for scripts: see [docs/json.md](docs/json.md). It never asks, so without `--yes` it reports the plan.
 
 Exit codes: 0 ok, 1 error, 3 pull needs `--keep`/`--take` or a conflict is waiting, 4 push blocked.
 

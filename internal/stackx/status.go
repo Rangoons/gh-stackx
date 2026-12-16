@@ -114,6 +114,11 @@ func (v verdict) String() string {
 	return [...]string{"In sync.", "Ahead of the remote.", "Out of sync.", "Shapes differ."}[v]
 }
 
+// slug is the verdict as the report spells it (docs/json.md).
+func (v verdict) slug() string {
+	return [...]string{"in-sync", "ahead", "out-of-sync", "shapes-differ"}[v]
+}
+
 // verdict reads the groups: any card for pull (to decide or take) means out of
 // sync, any for push means ahead. A remote shape that extends yours shows as
 // remote-only layers, which pull takes.
@@ -133,20 +138,30 @@ func (a *App) verdict() verdict {
 	return v
 }
 
-// nextCommand is status's footer: the one command to run next. pull comes
-// before push, which refuses while out of sync, and both before prune; a layer
-// not on its parent, which pull refuses, is restacked before any pull.
-func (a *App) nextCommand() string {
+// What to do next: the report's next (docs/json.md), and status's footer.
+const (
+	nextSync    = "sync"    // the shapes differ: gh stack sync
+	nextRestack = "restack" // a layer to pull isn't on its parent: its owner restacks it
+	nextDecide  = "decide"  // pull needs --keep or --take
+	nextPull    = "pull"
+	nextPush    = "push"
+	nextPrune   = "prune" // the report says none: pruning is read from layers[].prunable
+	nextNone    = "none"
+)
+
+// nextStep is the one thing to do next: pull before push, which refuses while
+// out of sync, and both before prune; a layer not on its parent, which pull
+// refuses, is restacked before any pull. decide lists the layers to decide,
+// top first; layer is the one to restack.
+func (a *App) nextStep() (step string, decide []string, layer *Layer) {
 	if a.shape.cmp == shapeDiffers {
-		return "gh stack sync (gh stackx pull and push refuse while the shapes differ)"
+		return nextSync, nil, nil
 	}
-	var decide []string
-	var offParent *Layer
 	pull, push, prune := false, false, false
 	for i := len(a.layers) - 1; i >= 0; i-- { // top first, as the cards are
 		ly := a.layers[i]
-		if ly.NotOnParent && offParent == nil {
-			offParent = ly
+		if ly.NotOnParent && layer == nil {
+			layer = ly
 		}
 		switch groupOf(ly) {
 		case groupDecide:
@@ -161,27 +176,44 @@ func (a *App) nextCommand() string {
 		}
 	}
 	switch {
-	case offParent != nil && (pull || len(decide) > 0):
-		switch owner, yours := a.layerOwner(offParent); {
+	case layer != nil && (pull || len(decide) > 0):
+		return nextRestack, nil, layer
+	case len(decide) > 0:
+		return nextDecide, decide, nil
+	case pull:
+		return nextPull, nil, nil
+	case push:
+		return nextPush, nil, nil
+	case prune:
+		return nextPrune, nil, nil
+	}
+	return nextNone, nil, nil
+}
+
+// nextCommand is status's footer: nextStep as the command to run.
+func (a *App) nextCommand() string {
+	step, decide, layer := a.nextStep()
+	switch step {
+	case nextSync:
+		return "gh stack sync (gh stackx pull and push refuse while the shapes differ)"
+	case nextRestack:
+		switch owner, yours := a.layerOwner(layer); {
 		case yours:
 			return "gh stack rebase"
 		case owner != "":
-			return sprintf("ask @%s to restack %s", owner, offParent.Name)
+			return sprintf("ask @%s to restack %s", owner, layer.Name)
 		}
-		return "ask its owner to restack " + offParent.Name
-	case len(decide) == 1:
-		return sprintf("gh stackx pull --keep %s or --take %s", decide[0], decide[0])
-	case len(decide) > 1:
+		return "ask its owner to restack " + layer.Name
+	case nextDecide:
+		if len(decide) == 1 {
+			return sprintf("gh stackx pull --keep %s or --take %s", decide[0], decide[0])
+		}
 		last := len(decide) - 1
 		return sprintf("gh stackx pull, deciding %s and %s with --keep or --take", strings.Join(decide[:last], ", "), decide[last])
-	case pull:
-		return "gh stackx pull"
-	case push:
-		return "gh stackx push"
-	case prune:
-		return "gh stackx prune"
+	case nextNone:
+		return "nothing to do"
 	}
-	return "nothing to do"
+	return "gh stackx " + step
 }
 
 // cardWords is a layer's state in words, for its card: the GLOSSARY word, then
@@ -254,7 +286,9 @@ func (a *App) printTable() {
 }
 
 // Status compares every layer with the remote and says what pull and push would do.
-func (a *App) Status() error {
+func (a *App) Status() error { return a.reported("status", a.status) }
+
+func (a *App) status() error {
 	if err := a.resolveRemote(); err != nil {
 		return err
 	}
@@ -265,13 +299,9 @@ func (a *App) Status() error {
 		return err
 	}
 	a.loadShape()
-	if err := a.classifyAll(); err != nil {
+	if err := a.survey(); err != nil {
 		return err
 	}
-	if err := a.decideAll(); err != nil {
-		return err
-	}
-	a.loadPRs()
 	a.printStatus()
 	return nil
 }

@@ -28,6 +28,7 @@ if [ -z "${STACKX_TEST_ROOT:-}" ]; then
   OUT="$OUT" REAL="$real" perl -pe '
     s/\Q$ENV{REAL}\E/<tmp>/g; s/\Q$ENV{OUT}\E/<tmp>/g;
     s/\b\d{8}-\d{6}-\d+\b/<backup-id>/g;
+    s/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\b/<time>/g;   # restore --json: when a backup was taken
     s/\b[0-9a-f]{7,40}\b/<sha>/g;
     $_ = "" if /^hint: /;
     s/^(Could not apply <sha>\.\.\. )# /$1/;   # newer git puts "# " before the subject
@@ -77,6 +78,18 @@ q() { "$@" >/dev/null 2>&1; }
 step() { printf '\n========== %s\n' "$*"; }
 FAILS=0
 check() { if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; FAILS=$((FAILS + 1)); fi; }
+# jcheck <label> <jq filter>: the filter holds on the --json report in $json (docs/json.md).
+jcheck() { if jq -e "$2" <<<"$json" >/dev/null 2>&1; then echo "ok: $1"; else echo "FAIL: $1"; FAILS=$((FAILS + 1)); fi; }
+# jrun <args...>: run stackx with --json (and the stub gh of the shape scenarios); sets json, err
+# and rc. Prints the report compactly: everything but the layers on one line, then a line per
+# layer (JFULL=1 prints it as stackx does). Then stderr, prefixed, and the exit code.
+jrun() {
+  set +e; json=$(PATH="$ROOT/stubgh:$PATH" "$X" "$@" --json 2>"$ROOT/.err"); rc=$?; set -e; err=$(cat "$ROOT/.err")
+  if [ -n "${JFULL:-}" ] || [ -z "$json" ]; then [ -z "$json" ] || echo "$json"
+  else jq -c 'del(.layers)' <<<"$json"; jq -c '.layers[]?' <<<"$json"; fi
+  [ -z "$err" ] || sed 's/^/stderr: /' <<<"$err"
+  echo "exit=$rc"
+}
 # card <branch>: from status's output in $out, the heading of the group holding <branch>'s card,
 # then the card's lines without their border.
 card() {
@@ -159,6 +172,15 @@ check "b2 restacked on the remote: pull takes the remote" '[ "$(card b2 | head -
 check "b3 ahead, rebased: push sends local" '[ "$(card b3 | head -1)" = "Push sends local" ] && card b3 | grep -qxF "↑ ahead: 1 local commit, rebased"'
 check "b3 is here" 'card b3 | grep -qxF "b3 (here)"'
 check "merged b1 needs nothing, prunable" 'echo "$out" | grep -qxF "Nothing to do  ● b1 (merged, prunable)"'
+JFULL=1 jrun status --no-fetch
+jcheck "status --json: the report" '.version == 1 and .command == "status" and .trunk == {name: "main", behind: 1} and .remote == "origin"
+  and .verdict == "out-of-sync" and .next == "pull" and .shape == "unknown" and .warnings == [] and ([.layers[].name] == ["b1","b2","b3","b4","b5"])'
+jcheck "status --json: b1 merged, prunable, no PR" '.layers[0] | .state == "merged" and .prunable and .pullChoice == "no-change" and .pr == null'
+jcheck "status --json: b2 restacked, pull takes the remote" '.layers[1] | .state == "restacked" and .pullChoice == "take-remote" and .why == null and .diff.afterPush == null'
+jcheck "status --json: b3 here, 1 local commit, rebased, and its diff after push" '.layers[2] | .current and .state == "ahead" and .rebased
+  and .commits == {local: 1, remote: 0, edited: 0} and .pullChoice == "keep-local" and .diff == {now: null, afterPush: {files: 2, additions: 2, deletions: 1}}'
+jcheck "status --json: b4 diverged, kept local, and why" '.layers[3] | .state == "diverged" and .commits.edited == 1 and .pullChoice == "keep-local" and .why == "only local changed since last sync"'
+jcheck "status --json: both sides' heads, full length" ".layers[2].local.head == \"$(git rev-parse b3)\" and .layers[2].remote.head == \"$(git rev-parse origin/b3)\""
 
 step "no last sync for b4 -> pull must ask (expect exit 3)"
 git update-ref -d refs/stackx/synced/b4; git update-ref -d refs/stackx/synced-base/b4
@@ -170,9 +192,15 @@ check "status: next is the decision" 'echo "$out" | grep -qxF "Next: gh stackx p
 set +e; out=$($X pull --no-fetch 2>&1); rc=$?; set -e; echo "$out"; echo "exit=$rc"
 check "pull: b4 is decide" 'echo "$out" | grep -qE "^- +- +diverged +1 edited, \+0/\+0 +decide .* b4$"'
 check "pull: b4 has no last sync" 'echo "$out" | grep -qE "^b4: no last sync\. Compare: git range-diff "'
+jrun pull --no-fetch
+check "pull --json exits 3" '[ $rc = 3 ]'
+jcheck "pull --json: b4 to decide, with no last sync" '.command == "pull" and .next == "decide" and (.layers[3] | .pullChoice == "decide" and .why == "no last sync" and .lastSync == null)'
+jcheck "pull --json: nothing applied" '.pull == {applied: false, backup: null, moved: [], shapeImported: false, conflict: null}'
 git branch --show-current; git log --oneline -1 b3
 
 step "pull --keep b4"
+jrun pull --no-fetch --keep b4 --dry-run
+jcheck "pull --dry-run --json: what would move" '.pull == {applied: false, backup: null, moved: ["b2","b3","b4","b5"], shapeImported: false, conflict: null}'
 $X pull --no-fetch --keep b4
 echo "--- b3 layer:"; git log --oneline origin/b2..b3
 echo "--- b4 content f4:"; cat <(git show b4:f4)
@@ -181,6 +209,9 @@ echo "--- chain check"; for p in "origin/main b2" "b2 b3" "b3 b4" "b4 b5"; do se
 step "push dry (non-tty, no --yes)"
 stack_json b1
 $X push --no-fetch
+jrun push --no-fetch
+check "push --json without --yes exits 0" '[ $rc = 0 ]'
+jcheck "push --json: the plan, nothing applied" '.push == {applied: false, layers: [{name: "b3", kind: "force", blocked: null}, {name: "b4", kind: "force", blocked: null}, {name: "b5", kind: "force", blocked: null}]}'
 step "push --yes"
 $X push --no-fetch --yes
 $X status
@@ -196,6 +227,10 @@ git switch -q b3
 stack_json b1
 git fetch -q origin
 set +e; $X push --no-fetch --yes; echo "exit=$?"; set -e
+jrun push --no-fetch --yes
+check "push --json exits 4" '[ $rc = 4 ]'
+jcheck "push --json: b5 blocks it, out of sync; b3 and b4 would go" '(.push.applied | not) and .next == "pull"
+  and .push.layers == [{name: "b3", kind: "fast-forward", blocked: null}, {name: "b4", kind: "force", blocked: null}, {name: "b5", kind: "force", blocked: {reason: "out-of-sync", override: null}}]'
 
 step "pull (should take teammate's b5 and replay it onto my b4)"
 out=$($X pull --no-fetch 2>&1); echo "$out"
@@ -234,6 +269,22 @@ $X restore
 id=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | sed -E 's#refs/stackx/backup/([^/]+)/.*#\1#' | sort -u | tail -1)
 $X restore "$id" --yes
 git branch --list b1
+git worktree add -q ../me-wt b1
+jrun prune --yes
+jcheck "prune --json: b1 kept, checked out in another worktree" '.prune == {applied: true, backup: null, deleted: [], kept: [{name: "b1", why: "checked out in another worktree"}]}'
+git worktree remove ../me-wt
+jrun prune
+check "prune --json without --yes exits 0, deletes nothing" '[ $rc = 0 ] && git rev-parse -q --verify refs/heads/b1 >/dev/null'
+jcheck "prune --json: the plan names b1" '.command == "prune" and .prune == {applied: false, backup: null, deleted: ["b1"], kept: []} and .layers[0].prunable'
+jrun prune --yes
+jcheck "prune --yes --json: b1 deleted, with a backup; no longer prunable" '.prune.applied and .prune.deleted == ["b1"] and (.prune.backup | type == "string") and (.layers[0].prunable | not)'
+pruned=$(jq -r .prune.backup <<<"$json")
+jrun restore
+jcheck "restore --json: the backups, with their branches and times" '.version == 1 and .command == "restore" and .restored == null
+  and any(.backups[]; .id == "'"$pruned"'" and .branches == ["b1"]) and all(.backups[]; .created | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))'
+jrun restore "$pruned" --yes
+check "restore --json brings b1 back" '[ $rc = 0 ] && git rev-parse -q --verify refs/heads/b1 >/dev/null'
+jcheck "restore --json: restored names the backup" '.restored == "'"$pruned"'"'
 
 # ---------------------------------------------------------------- layer bases
 # Fresh sandboxes. A layer's base must follow its parent's previous position, so pull
@@ -324,6 +375,10 @@ check "plan: rewrite names owner" 'echo "$out" | grep -q -- "-> rewrites @alice'
 check "line above confirmation (c2)" 'echo "$out" | grep -qx "Not your PR: adds 2 commits to @alice'"'"'s PR #12 (c2)."'
 check "line above confirmation (c3)" 'echo "$out" | grep -qx "Not your PR: rewrites @alice'"'"'s PR #13 (c3)."'
 check "not blocked" '! echo "$out" | grep -q BLOCK'
+STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json jrun push --no-fetch
+jcheck "push --json: each PR's owner, and whether it is mine" '[.layers[].pr | {number, owner, mine}] == [{number: 11, owner: "me", mine: true}, {number: 12, owner: "alice", mine: false}, {number: 13, owner: "alice", mine: false}]'
+jcheck "push --json: a fast-forward to c2, a force to c3; shapes the same" '.push.layers == [{name: "c2", kind: "fast-forward", blocked: null}, {name: "c3", kind: "force", blocked: null}] and .shape == "same"'
+jcheck "push --json: c2's PR diff now and after the push" '.layers[1].diff == {now: {files: 1, additions: 1, deletions: 0}, afterPush: {files: 1, additions: 3, deletions: 0}}'
 sed 's/"alice"}}}}}/"me"}}}}}/' ../owner-prs.json > ../owner-prs-mine.json
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs-mine.json $X push --no-fetch 2>&1); echo "$out"
 check "own PR (login in other case) not named" '! echo "$out" | grep -q "#13 (c3)" && echo "$out" | grep -q "#12 (c2)"'
@@ -333,8 +388,12 @@ check "PR missing from the answer: owner unknown" 'echo "$out" | grep -qxF "owne
 out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/missing.json $X push --no-fetch 2>&1); rc=$?; echo "$out"
 check "query failure: push still offered" '[ $rc = 0 ] && echo "$out" | grep -q "Re-run with --yes"'
 check "query failure: owner unknown" 'echo "$out" | grep -qx "owner unknown: couldn'"'"'t reach GitHub"'
-out=$(STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json $X push --no-fetch --yes 2>&1); rc=$?; echo "$out"
+STACKX_NO_GH= STACKX_PR_JSON=$ROOT/missing.json jrun push --no-fetch
+jcheck "push --json, GitHub unreachable: owners unknown, and the warnings" '[.layers[].pr.owner] == [null, null, null]
+  and (.warnings[0] | startswith("could not read PR sizes from GitHub: ")) and any(.warnings[]; . == "owner unknown: couldn'"'"'t reach GitHub")'
+STACKX_NO_GH= STACKX_PR_JSON=$ROOT/owner-prs.json jrun push --no-fetch --yes
 check "push --yes exits 0" '[ $rc = 0 ] && [ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
+jcheck "push --yes --json: applied; the layers after it, in sync" '.push.applied and [.push.layers[].name] == ["c2","c3"] and ([.layers[].state] | all(. == "in-sync")) and .verdict == "in-sync" and .next == "none"'
 unset STACKX_STACKS_JSON
 
 # ---------------------------------------------------------------- out of sync
@@ -418,6 +477,9 @@ shape_run status --no-fetch
 check "status exits 0" '[ $rc = 0 ]'
 check "c4: remote-only, added on the remote, for pull to take" '[ "$(card c4 | head -1)" = "Pull takes the remote" ] && card c4 | grep -qxF "⇣ remote-only: added to the stack on the remote" && card c4 | grep -qxF "c4 #14"'
 check "next is pull" 'echo "$out" | grep -qxF "Next: gh stackx pull"'
+jrun status --no-fetch
+jcheck "status --json: the remote's shape extends yours; c4 remote-only, for pull to take" '.shape == "extends" and .next == "pull"
+  and (.layers[3] | .name == "c4" and .state == "remote-only" and .pr.number == 14 and .pullChoice == "take-remote" and .local == null and .commits.remote == 1)'
 shape_run push --no-fetch --yes
 check "push exits 4" '[ $rc = 4 ]'
 check "push names c4 remote-only" 'echo "$out" | grep -qxF "out of sync: c4 (remote-only)"'
@@ -425,6 +487,9 @@ check "push: gh stack not called" '[ ! -s "$GH_LOG" ]'
 shape_run pull --no-fetch --dry-run
 check "dry run exits 0" '[ $rc = 0 ] && [ ! -s "$GH_LOG" ]'
 check "dry run: no local c4" '! git rev-parse -q --verify refs/heads/c4 >/dev/null'
+jrun pull --no-fetch --dry-run
+jcheck "pull --dry-run --json: would create c4 and add it to the stack" '.pull == {applied: false, backup: null, moved: ["c4"], shapeImported: true, conflict: null}'
+check "pull --dry-run --json: gh stack not called" '[ ! -s "$GH_LOG" ]'
 mine=$(git rev-parse c3)
 ids_before=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | cut -d/ -f4 | sort -u | wc -l)
 shape_run pull --no-fetch
@@ -473,8 +538,9 @@ check "abort: no branch moved or created" '[ "$(git for-each-ref refs/heads)" = 
 shape_run pull --no-fetch
 check "pull again conflicts" '[ $rc = 3 ]'
 printf 'a\nb\nc\nmine\nc4\n' > g1; git add g1
-shape_run pull --continue
+jrun pull --continue
 check "continue exits 0" '[ $rc = 0 ]'
+jcheck "continue --json: c4 added to the stack; the shapes now the same" '.pull.shapeImported and .shape == "same" and any(.pull.moved[]; . == "c4") and [.layers[].name] == ["c1","c2","c3","c4"]'
 check "continue adds c4 to the stack" '[ "$(cat "$GH_LOG")" = "$(printf "gh stack unstack --local\ngh stack checkout 7")" ]'
 check "continue: back on c3, c4 one commit on it" '[ "$(git branch --show-current)" = c3 ] && [ "$(git rev-list --count c3..c4)" = 1 ]'
 
@@ -495,6 +561,11 @@ shape_run push --no-fetch --yes
 check "push exits 4" '[ $rc = 4 ]'
 check "push points to gh stack sync" 'echo "$out" | grep -qxF "gh stackx: the remote'"'"'s stack differs from yours: run gh stack sync"'
 check "nothing moved, gh stack not called" '[ "$(git for-each-ref refs/heads)" = "$before" ] && [ ! -s "$GH_LOG" ]'
+jrun push --no-fetch --yes
+check "push --json exits 4" '[ $rc = 4 ]'
+jcheck "push --json: shapes differ; nothing planned" '.verdict == "shapes-differ" and .next == "sync" and .shape == "differs" and .push == {applied: false, layers: []}'
+jrun pull --no-fetch
+check "pull --json exits 1: nothing on stdout, the error on stderr" '[ $rc = 1 ] && [ -z "$json" ] && [ "$err" = "gh stackx: the remote'"'"'s stack differs from yours: run gh stack sync" ]'
 
 step "shape: an unsubmitted local layer on top doesn't count"
 git switch -q -c c5 c4; echo c5 >> g2; git commit -qam c5
@@ -530,6 +601,9 @@ out=$(STACKX_STACKS_JSON=$ROOT/missing.json $X status --no-fetch 2>&1); rc=$?; e
 check "status exits 0" '[ $rc = 0 ]'
 check "warns" 'echo "$out" | grep -q "^warning: couldn'"'"'t check the stack'"'"'s shape on GitHub"'
 check "carries on with the local shape" 'echo "$out" | grep -qF "? c4 (missing)" && ! echo "$out" | grep -q "added to the stack on the remote"'
+STACKX_STACKS_JSON=$ROOT/missing.json jrun status --no-fetch
+jcheck "status --json: the shape unknown, and the warning in the report" '.shape == "unknown" and (.warnings | length == 1) and (.warnings[0] | startswith("couldn'"'"'t check the stack'"'"'s shape on GitHub: "))'
+check "status --json: no warning on stderr" '[ -z "$err" ]'
 unset PRS STACKX_STACKS_JSON GH_LOG CHECKOUT_LAYERS CHECKOUT_JSON
 
 # A teammate's new top layer c4 sits on c3 from before c1 was squash-merged and GitHub
@@ -577,6 +651,8 @@ git for-each-ref --format='delete %(refname)' refs/stackx/backup refs/stackx/syn
 before=$(git for-each-ref refs/heads)
 shape_run status --no-fetch
 check "status flags c4 as not on parent, naming its owner" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
+jrun status --no-fetch
+jcheck "status --json: c4, alice's, not on its parent: restack before pulling" '.next == "restack" and (.layers[] | select(.name == "c4") | .notOnParent and .pr.owner == "alice" and .pr.mine == false)'
 shape_run pull --no-fetch
 check "pull exits 1" '[ $rc = 1 ]'
 check "pull names c4 not on parent" 'echo "$out" | grep -qxF "$NOT_ON_PARENT"'
@@ -633,6 +709,8 @@ row() { echo "$out" | grep -E " $1\$"; }
 check "b1 shows PR #1, in sync" 'row b1 | grep -qE "^#1 +- +in sync += +no change "'
 check "b2 shows PR #2" 'row b2 | grep -qE "^#2 "'
 check "b3 shows PR #3" 'row b3 | grep -qE "^#3 "'
+jrun status --no-fetch
+jcheck "status --json: each PR's URL, from gh stack" '[.layers[].pr | {number, url}] == [{number: 1, url: "https://github.com/octo-org/scratch/pull/1"}, {number: 2, url: "https://github.com/octo-org/scratch/pull/2"}, {number: 3, url: "https://github.com/octo-org/scratch/pull/3"}]'
 
 step "real fixture: b1 merged on GitHub (isMerged true before any sync)"
 fixture_json after-merge
@@ -651,6 +729,54 @@ echo "$out"
 check "status exits 1" '[ $rc = 1 ]'
 check "passes gh-stack's message through" 'grep -q "is not part of a stack" <<<"$out"'
 check "says the branch is not in a stack" 'grep -q "not in a gh stack" <<<"$out"'
+
+# ---------------------------------------------------------------- --json
+# docs/json.md: one JSON object on stdout for exit 0, 3 and 4; nothing on stdout for exit 1.
+
+step "pull --json: a conflict, abort, then two conflicts in a row, and continue"
+LABEL=json-pull; fresh_stack $LABEL; mate_of $LABEL
+git switch -q c1; printf 'a\nb mate\nc\n' > g2; printf 'a\nb mate\nc\n' > g3; git commit -qam "c1: mate edits g2 and g3"; git push -q origin c1
+cd ../$LABEL; git fetch -q origin
+git switch -q c2; printf 'a\nb me\nc\nc2 v1\n' > g2; git commit -qam "c2: me"
+git switch -q c3; git rebase -q c2; printf 'a\nb me\nc\nc3\n' > g3; git commit -qam "c3: me"
+stack_json3
+before=$(git for-each-ref refs/heads)
+jrun pull --no-fetch
+check "exits 3 on the conflict" '[ $rc = 3 ]'
+jcheck "the conflict: c2, in g2; nothing applied or moved" '.pull == {applied: false, backup: null, moved: [], shapeImported: false, conflict: {layer: "c2", files: ["g2"]}}'
+jcheck "layers as they were: c1 behind, c2 and c3 kept local" '[.layers[] | .pullChoice] == ["take-remote", "keep-local", "keep-local"]'
+jrun pull --abort
+check "abort exits 0, no branch moved" '[ $rc = 0 ] && [ "$(git for-each-ref refs/heads)" = "$before" ]'
+jcheck "abort: nothing applied; back on c3" '.pull == {applied: false, backup: null, moved: [], shapeImported: false, conflict: null} and .layers[2].current'
+q $X pull --no-fetch || true
+printf 'a\nb mate+me\nc\nc2 v1\n' > g2; git add g2
+STACKX_STACK_JSON=$ROOT/missing.json jrun pull --continue
+check "continue exits 3 on the next conflict" '[ $rc = 3 ]'
+jcheck "the next conflict: c3, in g3" '.pull.conflict == {layer: "c3", files: ["g3"]} and .pull.moved == [] and (.pull.applied | not)'
+jcheck "continue reads the stack the pull started from (gh stack can't, mid-rebase)" '[.layers[].name] == ["c1","c2","c3"]'
+printf 'a\nb mate+me\nc\nc3\n' > g3; git add g3
+jrun pull --continue
+check "continue exits 0" '[ $rc = 0 ]'
+jcheck "applied: every branch moved, with a backup" '.pull.applied and .pull.moved == ["c1","c2","c3"] and (.pull.backup | type == "string") and .pull.conflict == null'
+jcheck "the layers after the pull: c1 in sync; c2 and c3, edited by the resolutions, to push" '[.layers[] | .state] == ["in-sync", "diverged", "diverged"]
+  and [.layers[] | .pullChoice] == ["no-change", "keep-local", "keep-local"] and .verdict == "ahead" and .next == "push"'
+
+step "push --json: blocked: c2's PR diff balloons, c3 doesn't contain c2"
+LABEL=json-push; fresh_stack $LABEL
+git switch -q c2; seq 1 1500 > big; git add big; git commit -qm "c2: big"
+git switch -q c3; echo more >> g3; git commit -qam "c3: more"
+PRS=1 stack_json3
+cat > ../$LABEL-prs.json <<'JSON'
+{"data":{"viewer":{"login":"me"},"repository":{
+ "p11":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"main","author":{"login":"me"}},
+ "p12":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"c1","author":{"login":"me"}},
+ "p13":{"additions":1,"deletions":0,"changedFiles":1,"baseRefName":"c2","author":{"login":"me"}}}}}
+JSON
+STACKX_PR_JSON=$ROOT/$LABEL-prs.json jrun push --no-fetch --yes
+check "exits 4, nothing pushed" '[ $rc = 4 ] && [ "$(git rev-parse origin/c2)" != "$(git rev-parse c2)" ]'
+jcheck "c2: diff too large; --allow-size lifts it" '.push.layers[0] == {name: "c2", kind: "fast-forward", blocked: {reason: "diff-too-large", override: "--allow-size c2"}}'
+jcheck "c3: not on its parent; restacking fixes it" '.push.layers[1] == {name: "c3", kind: "fast-forward", blocked: {reason: "not-on-parent", override: null}}'
+jcheck "nothing applied" '.push.applied | not'
 
 echo
 if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi

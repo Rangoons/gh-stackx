@@ -1,0 +1,13 @@
+========== push --json: blocked: c2's PR diff balloons, c3 doesn't contain c2
+{"version":1,"command":"push","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"ahead","next":"push","shape":"unknown","warnings":[],"push":{"applied":false,"layers":[{"name":"c2","kind":"fast-forward","blocked":{"reason":"diff-too-large","override":"--allow-size c2"}},{"name":"c3","kind":"fast-forward","blocked":{"reason":"not-on-parent","override":null}}]}}
+{"name":"c1","current":false,"pr":{"number":11,"url":null,"owner":"me","mine":true},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":{"number":12,"url":null,"owner":"me","mine":true},"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":{"files":2,"additions":1501,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":{"number":13,"url":null,"owner":"me","mine":true},"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":{"files":1,"additions":2,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+stderr: gh stackx: push blocked; nothing was pushed
+exit=4
+ok: exits 4, nothing pushed
+ok: c2: diff too large; --allow-size lifts it
+ok: c3: not on its parent; restacking fixes it
+ok: nothing applied
+
+ALL SCENARIOS RAN

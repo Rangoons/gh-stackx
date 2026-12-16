@@ -23,6 +23,10 @@ type pullState struct {
 	// or 0), and the layers that adds.
 	importStack int
 	added       []string
+	// The stack as the pull found it (gh stack view --json, compacted): --json
+	// reports a paused pull's layers from it, as gh stack can't read the stack
+	// while HEAD is detached.
+	stack string
 }
 
 func (a *App) saveState(ps *pullState) error {
@@ -30,6 +34,9 @@ func (a *App) saveState(ps *pullState) error {
 	fmt.Fprintf(&b, "orig=%s\nbackup=%s\nbottom=%s\nconflict=%s\n", ps.orig, a.backupID, ps.bottom, ps.conflict)
 	if ps.importStack != 0 {
 		fmt.Fprintf(&b, "import=%d\nadded=%s\n", ps.importStack, strings.Join(ps.added, ","))
+	}
+	if ps.stack != "" {
+		fmt.Fprintf(&b, "stack=%s\n", ps.stack)
 	}
 	for _, e := range ps.entries {
 		fmt.Fprintf(&b, "entry=%s\n", strings.Join([]string{e.Name, e.Orig, e.Src, e.LB, e.L, e.RB, e.R, e.New, e.Remote}, "|"))
@@ -61,6 +68,8 @@ func (a *App) loadState() (*pullState, error) {
 			ps.importStack, _ = strconv.Atoi(v)
 		case "added":
 			ps.added = strings.Split(v, ",")
+		case "stack":
+			ps.stack = v
 		case "entry":
 			f := strings.SplitN(v, "|", 9)
 			for len(f) < 9 {
@@ -79,6 +88,45 @@ func (ps *pullState) target(k int) string {
 	return ps.entries[k-1].New
 }
 
+// replaySource is the copy pull takes for e when the layer below lands on
+// target, and that copy's base and tip. A layer the same on both sides takes
+// its local copy when that already sits on target.
+func replaySource(e *pEntry, target string) (src, base, tip string) {
+	src = e.Src
+	if src == "same" {
+		if e.L != "" && e.LB == target {
+			src = "local"
+		} else {
+			src = "remote"
+		}
+	}
+	if src == "local" {
+		return src, e.LB, e.L
+	}
+	return src, e.RB, e.R
+}
+
+// wouldMove lists the branches pulling ps would move or create, replaying
+// nothing: a layer keeps its tip only when the copy pull takes is its branch
+// and already sits on target; a replayed layer gets a new commit, and so does
+// every layer above it.
+func (ps *pullState) wouldMove() []string {
+	moved := []string{}
+	target := ps.bottom
+	for i := range ps.entries {
+		e := &ps.entries[i]
+		_, base, tip := replaySource(e, target)
+		if base != target {
+			tip = "replayed " + e.Name // a commit that doesn't exist yet
+		}
+		if tip != e.Orig {
+			moved = append(moved, e.Name)
+		}
+		target = tip
+	}
+	return moved
+}
+
 // runReplays replays entries from k on. A conflict saves state and exits 3.
 func (a *App) runReplays(ps *pullState, from int) error {
 	for k := from; k < len(ps.entries); k++ {
@@ -87,18 +135,7 @@ func (a *App) runReplays(ps *pullState, from int) error {
 			continue
 		}
 		target := ps.target(k)
-		src := e.Src
-		if src == "same" {
-			if e.L != "" && e.LB == target {
-				src = "local"
-			} else {
-				src = "remote"
-			}
-		}
-		sbase, stip := e.RB, e.R
-		if src == "local" {
-			sbase, stip = e.LB, e.L
-		}
+		src, sbase, stip := replaySource(e, target)
 		if sbase == target {
 			e.New = stip
 			continue
@@ -113,6 +150,7 @@ func (a *App) runReplays(ps *pullState, from int) error {
 				}
 				a.printf("%s", out)
 				a.println()
+				a.pullOut.Conflict = a.conflict(e.Name)
 				a.printf("Conflict while replaying %s. No branch has moved yet.\n", e.Name)
 				a.println("Fix the files, git add them, then run: gh stackx pull --continue")
 				a.println("To give up: gh stackx pull --abort")
@@ -125,6 +163,16 @@ func (a *App) runReplays(ps *pullState, from int) error {
 		e.New, _ = a.Git.Run("rev-parse", "HEAD")
 	}
 	return nil
+}
+
+// conflict is the paused replay of layer for the report: it and the files
+// git left conflicted.
+func (a *App) conflict(layer string) *conflictReport {
+	files := []string{}
+	if out, _ := a.Git.Run("diff", "--name-only", "--diff-filter=U"); out != "" {
+		files = strings.Split(out, "\n")
+	}
+	return &conflictReport{Layer: layer, Files: files}
 }
 
 func (a *App) finishAbort(ps *pullState) {
@@ -144,6 +192,7 @@ func (a *App) finalizePull(ps *pullState) error {
 	var in strings.Builder
 	moved, curMoves := 0, false
 	var backup [][2]string
+	names := []string{}
 	for _, e := range ps.entries {
 		if e.New == e.Orig {
 			if ps.importStack != 0 {
@@ -152,6 +201,7 @@ func (a *App) finalizePull(ps *pullState) error {
 			continue
 		}
 		moved++
+		names = append(names, e.Name)
 		backup = append(backup, [2]string{e.Name, e.Orig})
 		if e.Name == ps.orig {
 			curMoves = true
@@ -164,6 +214,7 @@ func (a *App) finalizePull(ps *pullState) error {
 	}
 	if moved > 0 || ps.importStack != 0 {
 		a.newBackup(backup)
+		a.pullOut.Backup = &a.backupID
 	}
 	if moved > 0 {
 		if cur, _ := a.Git.Run("symbolic-ref", "-q", "--short", "HEAD"); curMoves && cur == ps.orig {
@@ -193,7 +244,9 @@ func (a *App) finalizePull(ps *pullState) error {
 		if err := a.importShape(ps.importStack, ps.added, ps.orig); err != nil {
 			return err
 		}
+		a.shape.cmp = shapeEqual // the stack now has the remote's layers
 	}
+	a.pullOut.Applied, a.pullOut.Moved, a.pullOut.ShapeImported = true, names, ps.importStack != 0
 	if moved > 0 {
 		a.printf("Moved %d branch(es). Backup: %s (gh stackx restore %s)\n", moved, a.backupID, a.backupID)
 	} else {
@@ -202,25 +255,28 @@ func (a *App) finalizePull(ps *pullState) error {
 	return nil
 }
 
-// reportAfterPull prints the table as it stands once a pull has finished.
+// reportAfterPull prints the table as it stands once a pull has finished. A
+// pull --continue reads the remote's shape here, having not read it before.
 func (a *App) reportAfterPull() error {
 	a.println()
 	if err := a.loadStack(); err != nil {
 		return err
 	}
-	if err := a.classifyAll(); err != nil {
+	if !a.shapeLoaded {
+		a.loadShape()
+	}
+	if err := a.survey(); err != nil {
 		return err
 	}
-	if err := a.decideAll(); err != nil {
-		return err
-	}
-	a.loadPRs()
 	a.printTable()
 	return nil
 }
 
 // Pull makes local match the remote but keeps layers that hold unpushed local work.
-func (a *App) Pull() error {
+func (a *App) Pull() error { return a.reported("pull", a.pull) }
+
+func (a *App) pull() error {
+	a.pullOut = &pullReport{Moved: []string{}}
 	if a.Opt.Abort {
 		ps, err := a.loadState()
 		if err != nil {
@@ -263,13 +319,9 @@ func (a *App) Pull() error {
 	if err := a.checkImport(); err != nil {
 		return err
 	}
-	if err := a.classifyAll(); err != nil {
+	if err := a.survey(); err != nil {
 		return err
 	}
-	if err := a.decideAll(); err != nil {
-		return err
-	}
-	a.loadPRs()
 	a.printTable()
 	a.println()
 	for _, ly := range a.layers {
@@ -300,10 +352,12 @@ func (a *App) Pull() error {
 	}
 	ps := a.pullPlan()
 	if len(ps.entries) == 0 {
+		a.pullOut.Applied = !a.Opt.DryRun
 		a.println("Nothing to pull.")
 		return nil
 	}
 	if a.Opt.DryRun {
+		a.pullOut.Moved, a.pullOut.ShapeImported = ps.wouldMove(), a.shape.cmp == shapeExtends
 		a.println("Dry run: nothing changed.")
 		return nil
 	}
@@ -343,7 +397,7 @@ func (a *App) Pull() error {
 
 // pullPlan lists the layers pull replays, in stack order, from decideAll's choices.
 func (a *App) pullPlan() *pullState {
-	ps := &pullState{orig: a.current}
+	ps := &pullState{orig: a.current, stack: string(a.stackRaw)}
 	for _, ly := range a.layers {
 		if ly.Src == "skip" {
 			continue
@@ -368,6 +422,9 @@ func (a *App) pullContinue() error {
 	if err := a.resolveRemote(); err != nil {
 		return err
 	}
+	if ps.stack != "" { // until the replays are done, the stack is as the pull found it
+		a.stackSnapshot = []byte(ps.stack)
+	}
 	k, err := strconv.Atoi(ps.conflict)
 	if err != nil || k < 0 || k >= len(ps.entries) {
 		return die("no paused replay recorded; run gh stackx pull --abort")
@@ -377,6 +434,7 @@ func (a *App) pullContinue() error {
 		if err != nil {
 			a.printf("%s", out)
 			if a.rebaseInProgress() {
+				a.pullOut.Conflict = a.conflict(ps.entries[k].Name)
 				return dieCode(3, "still conflicted; fix, git add, then gh stackx pull --continue")
 			}
 			return die("git rebase --continue failed")
@@ -393,6 +451,7 @@ func (a *App) pullContinue() error {
 	if err := a.runReplays(ps, k+1); err != nil {
 		return err
 	}
+	a.stackSnapshot = nil
 	if err := a.finalizePull(ps); err != nil {
 		return err
 	}

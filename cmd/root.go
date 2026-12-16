@@ -14,7 +14,10 @@ import (
 // version is overridden at release by -ldflags -X from the tag (see .github/workflows/release.yml).
 var version = "0.2.0"
 
-var remote string
+var (
+	remote  string
+	jsonOut bool
+)
 
 // Execute runs the CLI and exits with stackx's exit codes.
 func Execute() {
@@ -30,6 +33,7 @@ func Execute() {
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().StringVar(&remote, "remote", "", "remote to use (default: remote.pushDefault, or the only remote)")
+	root.PersistentFlags().BoolVar(&jsonOut, "json", false, "print one JSON object on stdout (docs/json.md); never asks")
 	root.AddCommand(statusCmd(), pullCmd(), pushCmd(), pruneCmd(), restoreCmd())
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetVersionTemplate("{{.Version}}\n")
@@ -51,7 +55,7 @@ func Execute() {
 
 // run builds an App in the current directory and calls fn on it.
 func run(opt stackx.Options, fn func(*stackx.App) error) error {
-	opt.Remote = remote
+	opt.Remote, opt.JSON = remote, jsonOut
 	dir, err := os.Getwd()
 	if err != nil {
 		return err
@@ -84,6 +88,9 @@ push     Push only the layers that changed, each with an explicit lease, all
 prune    Delete local branches of merged PRs, like ` + "`gh stack sync --prune`" + `
          without the sync. Backs up first.
 restore  List backups, or reset branches to one.
+
+With --json, every command prints one JSON object on stdout instead (exit 0,
+3 and 4; nothing on exit 1), the stable interface for scripts: see docs/json.md.
 
 Exit codes: 0 ok, 1 error, 3 pull needs --keep/--take or a rebase conflict is
 waiting, 4 push blocked by a guard.`

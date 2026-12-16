@@ -94,7 +94,7 @@ type remoteStack struct {
 // (remote-only) layers, so status, push and a dry-run pull see them. A failed
 // call is a warning: stackx carries on with the local shape.
 func (a *App) loadShape() {
-	a.shape = remoteShape{}
+	a.shape, a.shapeLoaded = remoteShape{}, true
 	hook := "STACKX_STACKS_JSON"
 	if ghSkipped(hook) {
 		return
