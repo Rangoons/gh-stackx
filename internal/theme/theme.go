@@ -33,13 +33,19 @@ func (m Mode) String() string {
 }
 
 // Detect picks the mode for an output: colour only on a terminal, and never
-// with NO_COLOR set to anything (no-color.org) or on a dumb terminal.
+// with NO_COLOR or on a dumb terminal.
 func Detect(isTTY bool, getenv func(string) string) Mode {
-	if !isTTY || getenv("NO_COLOR") != "" || getenv("TERM") == "dumb" {
+	if !isTTY || NoColor(getenv) || getenv("TERM") == "dumb" {
 		return Plain
 	}
 	return Color
 }
+
+// NoColor reports whether the user asked for no colour anywhere: NO_COLOR set
+// to anything (no-color.org). It holds for the programs stackx runs too; git
+// ignores NO_COLOR, so where git writes to the terminal stackx turns its
+// colours off.
+func NoColor(getenv func(string) string) bool { return getenv("NO_COLOR") != "" }
 
 // Theme renders text for one output. Its styles are named for what they mean,
 // never for their colour, so callers can't pick a colour.

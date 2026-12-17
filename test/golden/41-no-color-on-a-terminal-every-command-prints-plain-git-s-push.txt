@@ -1,0 +1,13 @@
+========== NO_COLOR on a terminal: every command prints plain, git's push output too
+ok: without NO_COLOR, the terminal gets colour
+ok: status: no escape codes
+ok: status: the plain layout, cards' borders kept
+ok: pull: exits 0, no escape codes
+ok: pull: on a terminal, the replay's line ticks to done in place
+ok: push: the prompt, answered no; no escape codes
+ok: push: git refuses the stale lease, and its output has no escape codes either
+ok: prune: no escape codes
+ok: restore's list: no escape codes
+ok: restore: no escape codes
+
+ALL SCENARIOS RAN

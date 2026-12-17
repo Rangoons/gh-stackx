@@ -18,11 +18,13 @@ Work now follows `docs/SPEC.md`. Stage 1 ships the port and adds behaviour the b
 go build -o gh-stackx .     # the binary test/run.sh and `gh extension install .` expect
 go vet ./...                # before tests
 go test ./...
-bash test/run.sh            # sandbox scenarios (needs jq); exits 1 if a check fails or output differs from test/golden
+bash test/run.sh            # sandbox scenarios (needs jq and script); exits 1 if a check fails or output differs from test/golden
 UPDATE_GOLDEN=1 bash test/run.sh   # rewrite test/golden after an intended output change
 ```
 
 `test/run.sh` also compares the output of every step with `test/golden/NN-<step>.txt`, after normalising the sandbox path, backup ids and times, SHAs, and the git lines that differ between git versions (`hint:` advice, the `# ` in `Could not apply`) (a test clock dates the commits, so runs are repeatable; the script wraps `git` to advance it, and runs stackx on it through `STACKX_NOW`, a tick per run, so backups' ages repeat too). An output change shows up as a golden diff: rewrite the goldens and commit them with the change, so the review sees the new output. Adding, removing or renaming a step renumbers the files after it.
+
+Plain mode (D4) is checked twice. The scenarios run piped, so every golden is plain output, and the run fails if anything it printed holds an escape code. The last step runs each command on a terminal through `script` (`on_tty`: util-linux or BSD syntax) with `NO_COLOR` set, and checks each output for escape codes; it keeps that output out of the log and the goldens, since `script` echoes input differently by platform. Git ignores `NO_COLOR`, so `Git.Passthrough` (git push on the user's terminal) turns git's colours off itself.
 
 Install locally: `gh extension remove stackx; gh extension install .` (the bash version may already hold the name).
 

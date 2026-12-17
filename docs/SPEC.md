@@ -116,11 +116,14 @@ here; golden-output tests take its place (2.1).
       style. Replays show one line per layer that ticks to done. A conflict
       prints the conflicted files and the two commands, not git's hint block.
 - [x] **2.6 Restore list** (#28): id, age ("3h ago"), branch names.
-- [ ] **2.7 Plain mode** (#29). Without a terminal, or with `NO_COLOR`, output is the
+- [x] **2.7 Plain mode** (#29). Without a terminal, or with `NO_COLOR`, output is the
       same new layout with no escape codes (**D4**); today's fixed-width table
       is retired. Scripts that need stable output use `--json`.
       *Done when* golden tests cover plain mode and a test asserts no escape
-      codes in piped output.
+      codes in piped output. The tables went with 2.4 and 2.5; `test/run.sh`
+      fails on an escape code anywhere in its piped run, and runs every
+      command on a terminal with `NO_COLOR`, where git push's colours were
+      the one leak (git ignores `NO_COLOR`; stackx now turns them off).
 
 ## Stage 3: speed
 

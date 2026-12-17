@@ -34,5 +34,3 @@ ok: exits 4, nothing pushed
 ok: c2: diff too large; --allow-size lifts it
 ok: c3: not on its parent; restacking fixes it
 ok: nothing applied
-
-ALL SCENARIOS RAN

@@ -19,6 +19,14 @@ if [ -z "${STACKX_TEST_ROOT:-}" ]; then
   STACKX_TEST_ROOT="$OUT/sandbox" bash "$0" </dev/null 2>&1 | tee "$OUT/run.log"
   rc=${PIPESTATUS[0]}
   set -e
+  # D4: everything the scenarios printed went to a pipe, so none of it, from any command, its
+  # errors and prompts included, may hold an escape code.
+  if grep -n -m 5 $'\x1b' "$OUT/run.log"; then
+    echo "FAIL: piped output has escape codes (above, with their line numbers in $OUT/run.log)"
+    [ "$rc" != 0 ] || rc=1
+  else
+    echo "ok: piped output has no escape codes"
+  fi
   # Normalise what differs between runs and machines: the sandbox path (also as the shell's
   # physical path, /private/var on macOS), backup ids (time and pid), SHAs (a test clock dates the
   # commits, so these are stable already; normalising keeps golden diffs to output changes), and
@@ -813,6 +821,57 @@ check "exits 4, nothing pushed" '[ $rc = 4 ] && [ "$(git rev-parse origin/c2)" !
 jcheck "c2: diff too large; --allow-size lifts it" '.push.layers[0] == {name: "c2", kind: "fast-forward", blocked: {reason: "diff-too-large", override: "--allow-size c2"}}'
 jcheck "c3: not on its parent; restacking fixes it" '.push.layers[1] == {name: "c3", kind: "fast-forward", blocked: {reason: "not-on-parent", override: null}}'
 jcheck "nothing applied" '.push.applied | not'
+
+# ---------------------------------------------------------------- plain mode on a terminal
+# D4: with NO_COLOR a terminal gets the plain layout, as a pipe does. script(1) gives each run a
+# terminal. What it printed goes to a file, never to this log (the outer run checks the log for
+# escape codes), and only checks go to the golden: script echoes its input differently by platform.
+
+# on_tty <cmd...>: run it on a pseudo-terminal, stdin passed on. Sets rc; raw, the file holding
+# every byte the terminal got; and out, what the terminal shows (a line rewritten after \r shows
+# its last version).
+on_tty() {
+  raw=$ROOT/tty.raw
+  set +e
+  if script --version >/dev/null 2>&1; then script -qec "$(printf '%q ' "$@")" /dev/null >"$raw" 2>&1   # util-linux
+  else script -q /dev/null "$@" >"$raw" 2>&1; fi                                                        # BSD (macOS)
+  rc=$?; set -e
+  out=$(perl -pe 's/\^D\x08\x08//g; s/\r\n/\n/g; s/^.*\r//; s/ +$//' "$raw")
+}
+has_esc() { grep -q $'\x1b' "$raw"; }
+
+step "NO_COLOR on a terminal: every command prints plain, git's push output too"
+LABEL=tty; fresh_stack $LABEL; mate_of $LABEL
+git switch -q c2; echo mate >> g2; git commit -qam "c2: mate"; git push -q origin c2
+cd ../$LABEL; git fetch -q origin
+git switch -q c3; echo me >> g3; git commit -qam "c3: me"
+export TERM=xterm-256color
+on_tty $X status --no-fetch
+check "without NO_COLOR, the terminal gets colour" 'has_esc'
+export NO_COLOR=1
+on_tty $X status --no-fetch
+check "status: no escape codes" '! has_esc'
+check "status: the plain layout, cards' borders kept" '[ "$(echo "$out" | head -1)" = "Out of sync.  3 layers · main on origin" ] && [ "$(card c2 | head -1)" = "Pull takes the remote" ]'
+on_tty $X pull --no-fetch
+check "pull: exits 0, no escape codes" '[ $rc = 0 ] && ! has_esc'
+check "pull: on a terminal, the replay's line ticks to done in place" 'grep -q $'"'"'\r'"'"' "$raw" && echo "$out" | grep -qxF "✓ c3: replayed 2 local commits onto c2"'
+on_tty $X push --no-fetch <<<n
+# (The terminal echoes the answer where it stands when script passes it on, usually before the
+# prompt, so the checks don't place it.)
+check "push: the prompt, answered no; no escape codes" '[ $rc = 0 ] && echo "$out" | grep -qF "Push 1 branches to origin? [y/N] " && echo "$out" | grep -qF "Nothing changed." && ! has_esc'
+cd ../$LABEL-mate; git fetch -q origin; git switch -q -C c3 origin/c3; echo mate >> g1; git commit -qam "c3: mate"; git push -q origin c3
+cd ../$LABEL
+on_tty $X push --no-fetch --yes
+check "push: git refuses the stale lease, and its output has no escape codes either" '[ $rc != 0 ] && echo "$out" | grep -q "\[rejected\].*c3 -> c3 (stale info)" && ! has_esc'
+stack_json3 c1
+on_tty $X prune --yes
+check "prune: no escape codes" '[ $rc = 0 ] && echo "$out" | grep -qxF "Deleted c1" && ! has_esc'
+on_tty $X restore
+check "restore's list: no escape codes" '[ $rc = 0 ] && echo "$out" | grep -qxF "Restore one: gh stackx restore <id>" && ! has_esc'
+id=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | sed -E 's#refs/stackx/backup/([^/]+)/.*#\1#' | sort -u | tail -1)
+on_tty $X restore "$id" --yes
+check "restore: no escape codes" '[ $rc = 0 ] && echo "$out" | grep -q "^Restored 1 branches from " && ! has_esc'
+unset NO_COLOR
 
 echo
 if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi
