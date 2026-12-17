@@ -3,11 +3,14 @@ package stackx
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Rangoons/gh-stackx/internal/theme"
 )
 
 // Git runs git commands in one directory.
@@ -47,12 +50,20 @@ func (g *Git) Combined(env []string, args ...string) (string, error) {
 	return string(out), err
 }
 
-// Passthrough runs git with the user's terminal attached and returns its exit code.
-func (g *Git) Passthrough(args ...string) int {
+// gitNoColor is git push's colours off: git ignores NO_COLOR, and push doesn't
+// read color.ui, so each setting it colours by is named.
+var gitNoColor = []string{"-c", "color.push=never", "-c", "color.transport=never", "-c", "color.remote=never", "-c", "color.advice=never"}
+
+// Passthrough runs git with the user's terminal attached, its stdout going to
+// stdout, and returns its exit code. With NO_COLOR set, git prints no colour.
+func (g *Git) Passthrough(stdout io.Writer, args ...string) int {
+	if theme.NoColor(os.Getenv) {
+		args = append(append([]string(nil), gitNoColor...), args...)
+	}
 	cmd := exec.Command("git", args...)
 	cmd.Dir = g.Dir
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
@@ -154,13 +165,6 @@ func (g *Git) ContentSame(b1, t1, b2, t2 string) bool {
 type Stat struct {
 	Files, Add, Del int
 	Known           bool
-}
-
-func (s Stat) String() string {
-	if !s.Known {
-		return "-"
-	}
-	return fmt.Sprintf("%df +%d -%d", s.Files, s.Add, s.Del)
 }
 
 // PRStat is the diff GitHub would show for a PR: merge-base(base, head)..head.

@@ -1,0 +1,38 @@
+========== detached HEAD: a conflict pauses with the starting commit saved; --continue returns to it
+Out of sync.  3 layers · main on origin
+
+Pull takes the remote (1)
+╭────────────────────────────────────────────╮
+│ c1                                         │
+│ ↓ behind: 1 remote commit                  │
+╰────────────────────────────────────────────╯
+
+Pull keeps local (2)
+╭────────────────────────────────────────────╮
+│ c3                                         │
+│ ↻ restacked: same changes, rebased locally │
+│ replays 1 local commit onto c2             │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ c2                                         │
+│ ↑ ahead: 1 local commit                    │
+│ replays 2 local commits onto c1            │
+╰────────────────────────────────────────────╯
+
+✗ c2: conflict replaying 2 local commits onto c1
+
+Conflict while replaying c2. No branch has moved yet.
+Conflicted files:
+  g2
+Fix the files, git add them, then run: gh stackx pull --continue
+To give up: gh stackx pull --abort
+ok: exit 3, no branch moved yet
+ok: pull-state remembers the starting commit
+✓ c2: replayed 2 local commits onto c1
+✓ c3: replayed 1 local commit onto c2
+Moved 3 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+Ahead of the remote.  3 layers · main on origin
+Next: gh stackx push
+ok: continue: exit 0, branches moved
+ok: HEAD is the starting commit, detached; no pull-state

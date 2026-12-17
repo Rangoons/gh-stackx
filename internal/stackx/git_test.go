@@ -46,15 +46,6 @@ func TestParseShortstat(t *testing.T) {
 	}
 }
 
-func TestStatString(t *testing.T) {
-	if s := (Stat{}).String(); s != "-" {
-		t.Errorf("unknown stat = %q, want -", s)
-	}
-	if s := (Stat{2, 5, 1, true}).String(); s != "2f +5 -1" {
-		t.Errorf("stat = %q", s)
-	}
-}
-
 func TestRepoFromURL(t *testing.T) {
 	for _, url := range []string{
 		"git@github.com:octo/repo.git",

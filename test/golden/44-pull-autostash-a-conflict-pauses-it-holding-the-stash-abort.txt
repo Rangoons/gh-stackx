@@ -1,0 +1,37 @@
+========== pull --autostash: a conflict pauses it holding the stash; --abort restores it
+Out of sync.  3 layers · main on origin
+
+Pull takes the remote (1)
+╭────────────────────────────────────────────╮
+│ c1                                         │
+│ ↓ behind: 1 remote commit                  │
+╰────────────────────────────────────────────╯
+
+Pull keeps local (2)
+╭────────────────────────────────────────────╮
+│ c3 (here)                                  │
+│ ↻ restacked: same changes, rebased locally │
+│ replays 1 local commit onto c2             │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ c2                                         │
+│ ↑ ahead: 1 local commit                    │
+│ replays 2 local commits onto c1            │
+╰────────────────────────────────────────────╯
+
+Stashed your uncommitted changes.
+✗ c2: conflict replaying 2 local commits onto c1
+
+Conflict while replaying c2. No branch has moved yet.
+Conflicted files:
+  g2
+Fix the files, git add them, then run: gh stackx pull --continue
+To give up: gh stackx pull --abort
+ok: exit 3, the changes stashed, tree clean
+ok: pull-state remembers the stash
+gh stackx: a pull is in progress: gh stackx pull --continue or --abort
+ok: a second pull is refused while paused
+Restored your uncommitted changes.
+Pull aborted; no branch was moved.
+ok: abort: no branch moved, the edit back, no stash left
+ok: abort says it restored

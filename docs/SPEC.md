@@ -87,13 +87,13 @@ here; golden-output tests take its place (2.1).
 - [x] **2.1 Golden tests** (#25). Before restyling, snapshot today's plain output of
       each `test/run.sh` step into golden files, compared after normalising
       SHAs, ids and paths. Restyling then updates goldens in reviewed diffs.
-- [ ] **2.2 `--json`** (#24) on every command, per the contract in
+- [x] **2.2 `--json`** (#24) on every command, per the contract in
       [`docs/json.md`](json.md) (decided in #7): one shared report (verdict,
       next, shape, layers bottom-first with both sides' heads and bases),
       command sections for pull, push and prune, and restore as the exception.
       *Done when* the output matches `docs/json.md` (drop its "planned"
       banner), golden tests cover it, and `SKILL.md` reads JSON instead of the
-      table.
+      table. stackx side done; the skill switches to JSON in #17.
 - [x] **2.3 Theme** (#26). One `internal/theme` package holds every style; nothing
       else names a colour. Colours are the terminal's own 16 ANSI colours
       (**D3**), so output follows each person's terminal theme: no hex values,
@@ -112,15 +112,18 @@ here; golden-output tests take its place (2.1).
       (a restack first when a layer to pull isn't on its parent).
       Header facts (layer count, trunk, remote, how far local trunk is behind)
       sit on the verdict line. Plain mode keeps the borders, drops colour.
-- [ ] **2.5 Plans and progress** (#27). `push` and `pull` show their plan in the same
+- [x] **2.5 Plans and progress** (#27). `push` and `pull` show their plan in the same
       style. Replays show one line per layer that ticks to done. A conflict
       prints the conflicted files and the two commands, not git's hint block.
-- [ ] **2.6 Restore list** (#28): id, age ("3h ago"), branch names.
-- [ ] **2.7 Plain mode** (#29). Without a terminal, or with `NO_COLOR`, output is the
+- [x] **2.6 Restore list** (#28): id, age ("3h ago"), branch names.
+- [x] **2.7 Plain mode** (#29). Without a terminal, or with `NO_COLOR`, output is the
       same new layout with no escape codes (**D4**); today's fixed-width table
       is retired. Scripts that need stable output use `--json`.
       *Done when* golden tests cover plain mode and a test asserts no escape
-      codes in piped output.
+      codes in piped output. The tables went with 2.4 and 2.5; `test/run.sh`
+      fails on an escape code anywhere in its piped run, and runs every
+      command on a terminal with `NO_COLOR`, where git push's colours were
+      the one leak (git ignores `NO_COLOR`; stackx now turns them off).
 
 ## Stage 3: speed
 
@@ -154,10 +157,10 @@ the port's scratch benchmark), measured locally with `--no-fetch`:
 - [ ] **4.1 Who changed it** (not ticketed: GitHub logs its post-merge
       restack as a force-push by whoever merged, so the approach is undecided). Where GitHub has commits you don't, show their
       authors: "+2 from GitHub (alice)". Also in push blocks.
-- [ ] **4.2 `pull --autostash`** (#11), instead of refusing on uncommitted changes.
-- [ ] **4.3 Prune cleans up** (#12) `refs/stackx/synced*` of the branches it deletes.
-- [ ] **4.4 Detached HEAD** (#13). A pull started detached returns to the same commit.
-- [ ] **4.5 gh-stack locks** (#30). Refuse to move refs while a gh-stack
+- [x] **4.2 `pull --autostash`** (#11), instead of refusing on uncommitted changes.
+- [x] **4.3 Prune cleans up** (#12) `refs/stackx/synced*` of the branches it deletes.
+- [x] **4.4 Detached HEAD** (#13). A pull started detached returns to the same commit.
+- [x] **4.5 gh-stack locks** (#30). Refuse to move refs while a gh-stack
       operation is paused (its journal file exists), the way stackx refuses
       during a git rebase.
 

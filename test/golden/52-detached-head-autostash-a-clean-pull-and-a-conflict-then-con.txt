@@ -1,0 +1,67 @@
+========== detached HEAD: --autostash, a clean pull and a conflict then --continue
+Out of sync.  3 layers · main on origin
+
+Pull takes the remote (1)
+╭───────────────────────────╮
+│ c1                        │
+│ ↓ behind: 1 remote commit │
+╰───────────────────────────╯
+
+Pull restacks (2)
+╭───────────────────────────╮
+│ c3                        │
+│ ✓ in sync                 │
+│ replays 1 commit onto c2  │
+╰───────────────────────────╯
+╭───────────────────────────╮
+│ c2                        │
+│ ✓ in sync                 │
+│ replays 1 commit onto c1  │
+╰───────────────────────────╯
+
+Stashed your uncommitted changes.
+✓ c2: replayed 1 commit onto c1
+✓ c3: replayed 1 commit onto c2
+Restored your uncommitted changes.
+Moved 3 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+Ahead of the remote.  3 layers · main on origin
+Next: gh stackx push
+ok: clean: stashed, restored, back on the starting commit
+Out of sync.  3 layers · main on origin
+
+Pull takes the remote (1)
+╭────────────────────────────────────────────╮
+│ c1                                         │
+│ ↓ behind: 1 remote commit                  │
+╰────────────────────────────────────────────╯
+
+Pull keeps local (2)
+╭────────────────────────────────────────────╮
+│ c3                                         │
+│ ↻ restacked: same changes, rebased locally │
+│ replays 1 local commit onto c2             │
+╰────────────────────────────────────────────╯
+╭────────────────────────────────────────────╮
+│ c2                                         │
+│ ↑ ahead: 1 local commit                    │
+│ replays 2 local commits onto c1            │
+╰────────────────────────────────────────────╯
+
+Stashed your uncommitted changes.
+✗ c2: conflict replaying 2 local commits onto c1
+
+Conflict while replaying c2. No branch has moved yet.
+Conflicted files:
+  g2
+Fix the files, git add them, then run: gh stackx pull --continue
+To give up: gh stackx pull --abort
+ok: conflict: exit 3, stash held, state has both
+✓ c2: replayed 2 local commits onto c1
+✓ c3: replayed 1 local commit onto c2
+Restored your uncommitted changes.
+Moved 3 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+Ahead of the remote.  3 layers · main on origin
+Next: gh stackx push
+ok: continue: restored, back on the starting commit, edit back

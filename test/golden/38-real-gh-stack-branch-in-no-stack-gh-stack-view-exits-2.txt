@@ -4,5 +4,3 @@ gh stackx: the current branch is not in a gh stack
 ok: status exits 1
 ok: passes gh-stack's message through
 ok: says the branch is not in a stack
-
-ALL SCENARIOS RAN

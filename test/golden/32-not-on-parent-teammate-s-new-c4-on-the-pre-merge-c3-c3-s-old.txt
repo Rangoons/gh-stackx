@@ -13,21 +13,23 @@ Nothing to do  ✓ c3 (here)   ✓ c2   ● c1 (merged, prunable)
 Next: gh stackx pull
 ok: status exits 0
 ok: status doesn't flag c4: pull can place it on c3's old tip
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                merged          prunable             no change    -                  -                  c1
-#12      me               in sync         =                    no change    1f +1 -0           -                  c2
-#13      me               in sync         =                    no change    1f +1 -0           -                  c3
-#14      alice            remote-only     not local            take remote  4f +4 -0           -                  c4
+Out of sync.  4 layers · main on origin · local main is 1 commit behind
 
-Replaying c4 (remote copy, 1 commits) onto <sha>
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14 · @alice                                 │
+│ ⇣ remote-only: added to the stack on the remote │
+│ replays 1 remote commit onto c3                 │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c3 (here)   ✓ c2   ● c1 (merged, prunable)
+
+✓ c4: replayed 1 remote commit onto c3
 Adding the remote's layers c4 to your stack (gh stack unstack --local; gh stack checkout 7). Backup: <backup-id>
 Moved 1 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
 
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                merged          prunable             no change    -                  -                  c1
-#12      me               in sync         =                    no change    1f +1 -0           -                  c2
-#13      me               in sync         =                    no change    1f +1 -0           -                  c3
-#14      alice            restacked       same, rebased        keep local   4f +4 -0           1f +1 -0           c4
+Ahead of the remote.  4 layers · main on origin · local main is 1 commit behind
+Next: gh stackx push
 ok: pull exits 0
 ok: replays c4's one commit from c3's old tip
 ok: c4 is its one commit on c3

@@ -41,11 +41,13 @@ Useful flags:
 - `pull --keep <branch>` / `--take <branch>`: keep local or take remote for a diverged layer pull can't decide on.
 - `pull --continue` / `--abort`: resume or give up a pull paused on a conflict.
 - `pull --dry-run`: show the plan, change nothing.
+- `pull --autostash`: stash uncommitted changes (tracked files) before the pull and restore them after, instead of refusing. A pull paused on a conflict holds the stash until `--continue` finishes or `--abort` ends it. If restoring conflicts, the stash is kept and the output says how to recover it. Untracked files are left in place (tracked changes only, like git's `--autostash`).
 - `push --allow <branch>`: push even though it drops remote commits on that branch.
 - `push --allow-size <branch>`: accept a much larger PR diff on that branch.
 - `push`, `prune`, `restore`: `-y`/`--yes` skips the prompt. Without a terminal and without `--yes`, they print the plan and change nothing.
 - `status`, `pull`, `push`: `--no-fetch` uses the remote-tracking refs as they are.
 - `--remote <name>` on any command picks the remote (default: `remote.pushDefault`, or the only remote).
+- `--json` on any command prints one JSON object instead, for scripts: see [docs/json.md](docs/json.md). It never asks, so without `--yes` it reports the plan.
 
 Exit codes: 0 ok, 1 error, 3 pull needs `--keep`/`--take` or a conflict is waiting, 4 push blocked.
 

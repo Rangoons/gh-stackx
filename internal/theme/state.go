@@ -42,3 +42,22 @@ func (t *Theme) stateStyle(s State) Style {
 	}
 	return t.Muted
 }
+
+// Step is how far a step of work has got, such as one of pull's replays.
+type Step int
+
+const (
+	Running Step = iota
+	Done
+	Failed
+)
+
+// Steps lists every step, in the order above.
+var Steps = []Step{Running, Done, Failed}
+
+var stepMarks = [...]string{"○", "✓", "✗"}
+
+// Mark is the step's glyph, coloured by how it went.
+func (t *Theme) Mark(s Step) string {
+	return [...]Style{Running: t.Muted, Done: t.Ok, Failed: t.Decide}[s].Render(stepMarks[s])
+}

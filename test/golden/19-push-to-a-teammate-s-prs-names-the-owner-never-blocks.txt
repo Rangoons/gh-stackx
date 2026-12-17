@@ -1,53 +1,119 @@
 ========== push to a teammate's PRs names the owner; never blocks
-PR       push       PR diff now        after push         check    branch
-#12      fast-fwd   1f +1 -0           1f +3 -0           ok       c2
-         -> adds 2 commits to @alice's PR
-#13      rewrite    1f +1 -0           1f +1 -0           ok       c3
-         -> rewrites @alice's PR
+Ahead of the remote.  3 layers · main on origin
+
+Push sends local (2)
+╭─────────────────────────────────────────────────────╮
+│ c3 #13 · @alice (here)                              │
+│ ↻ restacked: same changes, rebased locally          │
+│ push: force · rewrites @alice's PR                  │
+│ PR diff: 1 file, +1 −0  → after push: 1 file, +1 −0 │
+╰─────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────╮
+│ c2 #12 · @alice                                     │
+│ ↑ ahead: 2 local commits                            │
+│ push: fast-forward · adds 2 commits to @alice's PR  │
+│ PR diff: 1 file, +1 −0  → after push: 1 file, +3 −0 │
+╰─────────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c1
+
 Not your PR: adds 2 commits to @alice's PR #12 (c2).
 Not your PR: rewrites @alice's PR #13 (c3).
 Not a terminal, so nothing changed. Re-run with --yes to push these 2 branches.
 ok: dry push exits 0
 ok: plan: fast-forward names owner
 ok: plan: rewrite names owner
+ok: plan: c2's PR diff now and after the push
 ok: line above confirmation (c2)
 ok: line above confirmation (c3)
 ok: not blocked
-PR       push       PR diff now        after push         check    branch
-#12      fast-fwd   1f +1 -0           1f +3 -0           ok       c2
-         -> adds 2 commits to @alice's PR
-#13      rewrite    1f +1 -0           1f +1 -0           ok       c3
+{"version":1,"command":"push","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"ahead","next":"push","shape":"same","warnings":[],"push":{"applied":false,"layers":[{"name":"c2","kind":"fast-forward","blocked":null},{"name":"c3","kind":"force","blocked":null}]}}
+{"name":"c1","current":false,"pr":{"number":11,"url":null,"owner":"me","mine":true},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":{"number":12,"url":null,"owner":"alice","mine":false},"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":2,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":{"files":1,"additions":3,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":{"number":13,"url":null,"owner":"alice","mine":false},"state":"restacked","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"keep-local","why":"rebased locally","diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":{"files":1,"additions":1,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+exit=0
+ok: push --json: each PR's owner, and whether it is mine
+ok: push --json: a fast-forward to c2, a force to c3; shapes the same
+ok: push --json: c2's PR diff now and after the push
+Ahead of the remote.  3 layers · main on origin
+
+Push sends local (2)
+╭─────────────────────────────────────────────────────╮
+│ c3 #13 · @me (here)                                 │
+│ ↻ restacked: same changes, rebased locally          │
+│ push: force                                         │
+│ PR diff: 1 file, +1 −0  → after push: 1 file, +1 −0 │
+╰─────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────╮
+│ c2 #12 · @alice                                     │
+│ ↑ ahead: 2 local commits                            │
+│ push: fast-forward · adds 2 commits to @alice's PR  │
+│ PR diff: 1 file, +1 −0  → after push: 1 file, +3 −0 │
+╰─────────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c1
+
 Not your PR: adds 2 commits to @alice's PR #12 (c2).
 Not a terminal, so nothing changed. Re-run with --yes to push these 2 branches.
 ok: own PR (login in other case) not named
-PR       push       PR diff now        after push         check    branch
-#12      fast-fwd   1f +1 -0           1f +3 -0           ok       c2
-         -> adds 2 commits to @alice's PR
-#13      rewrite    -                  1f +1 -0           ok       c3
-         -> owner unknown
+Ahead of the remote.  3 layers · main on origin
+
+Push sends local (2)
+╭─────────────────────────────────────────────────────╮
+│ c3 #13 (here)                                       │
+│ ↻ restacked: same changes, rebased locally          │
+│ push: force · owner unknown                         │
+│ PR diff after push: 1 file, +1 −0                   │
+╰─────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────╮
+│ c2 #12 · @alice                                     │
+│ ↑ ahead: 2 local commits                            │
+│ push: fast-forward · adds 2 commits to @alice's PR  │
+│ PR diff: 1 file, +1 −0  → after push: 1 file, +3 −0 │
+╰─────────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c1
+
 Not your PR: adds 2 commits to @alice's PR #12 (c2).
 owner unknown: PR #13 (c3).
 Not a terminal, so nothing changed. Re-run with --yes to push these 2 branches.
 ok: PR missing from the answer: owner unknown
 warning: could not read PR sizes from GitHub: open <tmp>/sandbox/missing.json: no such file or directory
-PR       push       PR diff now        after push         check    branch
-#12      fast-fwd   -                  1f +3 -0           ok       c2
-         -> owner unknown: couldn't reach GitHub
-#13      rewrite    -                  1f +1 -0           ok       c3
-         -> owner unknown: couldn't reach GitHub
+Ahead of the remote.  3 layers · main on origin
+
+Push sends local (2)
+╭───────────────────────────────────────────────────────────╮
+│ c3 #13 (here)                                             │
+│ ↻ restacked: same changes, rebased locally                │
+│ push: force · owner unknown: couldn't reach GitHub        │
+│ PR diff after push: 1 file, +1 −0                         │
+╰───────────────────────────────────────────────────────────╯
+╭───────────────────────────────────────────────────────────╮
+│ c2 #12                                                    │
+│ ↑ ahead: 2 local commits                                  │
+│ push: fast-forward · owner unknown: couldn't reach GitHub │
+│ PR diff after push: 1 file, +3 −0                         │
+╰───────────────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c1
+
 owner unknown: couldn't reach GitHub
 Not a terminal, so nothing changed. Re-run with --yes to push these 2 branches.
 ok: query failure: push still offered
 ok: query failure: owner unknown
-PR       push       PR diff now        after push         check    branch
-#12      fast-fwd   1f +1 -0           1f +3 -0           ok       c2
-         -> adds 2 commits to @alice's PR
-#13      rewrite    1f +1 -0           1f +1 -0           ok       c3
-         -> rewrites @alice's PR
-Not your PR: adds 2 commits to @alice's PR #12 (c2).
-Not your PR: rewrites @alice's PR #13 (c3).
-To <tmp>/sandbox/owner.git
-   <sha>..<sha>  c2 -> c2
- + <sha>...<sha> c3 -> c3 (forced update)
-Pushed 2 branches.
+{"version":1,"command":"push","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"ahead","next":"push","shape":"same","warnings":["could not read PR sizes from GitHub: open <tmp>/sandbox/missing.json: no such file or directory","owner unknown: couldn't reach GitHub"],"push":{"applied":false,"layers":[{"name":"c2","kind":"fast-forward","blocked":null},{"name":"c3","kind":"force","blocked":null}]}}
+{"name":"c1","current":false,"pr":{"number":11,"url":null,"owner":null,"mine":null},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":{"number":12,"url":null,"owner":null,"mine":null},"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":2,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":1,"additions":3,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":{"number":13,"url":null,"owner":null,"mine":null},"state":"restacked","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"keep-local","why":"rebased locally","diff":{"now":null,"afterPush":{"files":1,"additions":1,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+exit=0
+ok: push --json, GitHub unreachable: owners unknown, and the warnings
+{"version":1,"command":"push","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"in-sync","next":"none","shape":"same","warnings":[],"push":{"applied":true,"layers":[{"name":"c2","kind":"fast-forward","blocked":null},{"name":"c3","kind":"force","blocked":null}]}}
+{"name":"c1","current":false,"pr":{"number":11,"url":null,"owner":"me","mine":true},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":{"number":12,"url":null,"owner":"alice","mine":false},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":{"number":13,"url":null,"owner":"alice","mine":false},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":{"files":1,"additions":1,"deletions":0},"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+stderr: To <tmp>/sandbox/owner.git
+stderr:    <sha>..<sha>  c2 -> c2
+stderr:  + <sha>...<sha> c3 -> c3 (forced update)
+exit=0
 ok: push --yes exits 0
+ok: push --yes --json: applied; the layers after it, in sync

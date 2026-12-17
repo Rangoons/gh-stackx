@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Rangoons/gh-stackx/internal/theme"
 )
@@ -44,11 +46,13 @@ type Options struct {
 	DryRun    bool
 	Continue  bool
 	Abort     bool
+	Autostash bool // pull: stash uncommitted changes first, restore them after
 	Keep      []string
 	Take      []string
 	Allow     []string
 	AllowSize []string
 	BackupID  string
+	JSON      bool // print one JSON object on stdout instead of the human output (docs/json.md)
 }
 
 // Layer is one branch of the stack and what stackx learned about it.
@@ -57,6 +61,7 @@ type Layer struct {
 	Merged  bool
 	Queued  bool
 	PRNum   string
+	PRURL   string // the PR's URL, as gh stack knows it
 	RecBase string // base recorded by gh stack
 	JHead   string // head recorded by gh stack
 
@@ -85,13 +90,18 @@ type Layer struct {
 // App holds one run's state.
 type App struct {
 	Opt Options
-	Out io.Writer
+	Out io.Writer // the human output; discarded with --json
 	Err io.Writer
 	In  io.Reader
 	Git *Git
+	// Report is where --json writes the command's report (stdout).
+	Report io.Writer
 	// Theme styles what goes to Out. Leave it nil: styles() builds it from Out on
 	// first use, plain when Out isn't a terminal or NO_COLOR is set.
 	Theme *theme.Theme
+	// Now is the time: when a backup is taken, and how old restore's list says
+	// each one is. New sets the wall clock, or STACKX_NOW (unix seconds; tests).
+	Now func() time.Time
 
 	commonDir string
 	wtGitDir  string
@@ -111,11 +121,28 @@ type App struct {
 
 	prsLoaded bool // the PR query answered, so a PR missing from it has an unknown owner
 	shape     remoteShape
+
+	// For the --json report (report.go).
+	command       string
+	warnings      []string
+	shapeLoaded   bool   // loadShape ran: a.shape is what the remote said, or unknown
+	surveyed      bool   // a.layers are classified, decided and sized as the refs stand now
+	stackRaw      []byte // the stack as gh stack view gave it, compacted: a pull saves it
+	stackSnapshot []byte // read this instead of gh stack view (a paused pull's stack)
+	pullOut       *pullReport
+	pushOut       *pushReport
+	pruneOut      *pruneReport
+	restoreOut    *restoreReport
 }
 
 // New prepares an App for the repository at dir.
 func New(dir string, opt Options) (*App, error) {
-	a := &App{Opt: opt, Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Git: &Git{Dir: dir}}
+	a := &App{Opt: opt, Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Git: &Git{Dir: dir}, Now: clock(os.Getenv("STACKX_NOW"))}
+	if opt.JSON {
+		// stdout carries only the report. Every base is placed, as pull places
+		// them, so the report has both sides' bases for in-sync layers too.
+		a.Out, a.Report, a.fullBases = io.Discard, os.Stdout, true
+	}
 	if _, err := a.Git.Run("rev-parse", "--git-dir"); err != nil {
 		return nil, die("not in a git repository")
 	}
@@ -137,10 +164,34 @@ func New(dir string, opt Options) (*App, error) {
 	return a, nil
 }
 
+// clock is the wall clock, or with STACKX_NOW set (unix seconds), that moment:
+// a test hook, so backups are dated by the tests' clock and their ages repeat.
+func clock(env string) func() time.Time {
+	if s, err := strconv.ParseInt(env, 10, 64); err == nil {
+		return func() time.Time { return time.Unix(s, 0) }
+	}
+	return time.Now
+}
+
+// now is the time, from a.Now when set, else the wall clock; a test may build
+// an App without New and set Now directly. STACKX_NOW is read only in New.
+func (a *App) now() time.Time {
+	if a.Now == nil {
+		return time.Now()
+	}
+	return a.Now()
+}
+
 func (a *App) printf(format string, args ...any) { fmt.Fprintf(a.Out, format, args...) }
 func (a *App) println(args ...any)               { fmt.Fprintln(a.Out, args...) }
+
+// warn prints a warning on stderr; with --json it goes in the report instead.
 func (a *App) warn(format string, args ...any) {
-	fmt.Fprintf(a.Err, "warning: "+format+"\n", args...)
+	w := fmt.Sprintf(format, args...)
+	a.warnings = append(a.warnings, w)
+	if !a.Opt.JSON {
+		fmt.Fprintf(a.Err, "warning: %s\n", w)
+	}
 }
 
 func contains(list []string, s string) bool {
@@ -161,11 +212,17 @@ func (a *App) rebaseInProgress() bool {
 	return false
 }
 
-func (a *App) requireClean() error {
+// dirty reports uncommitted changes to tracked files, staged or not.
+func (a *App) dirty() bool {
 	if _, err := a.Git.Run("diff", "--quiet"); err != nil {
-		return die("uncommitted changes; commit or stash them first")
+		return true
 	}
-	if _, err := a.Git.Run("diff", "--cached", "--quiet"); err != nil {
+	_, err := a.Git.Run("diff", "--cached", "--quiet")
+	return err != nil
+}
+
+func (a *App) requireClean() error {
+	if a.dirty() {
 		return die("uncommitted changes; commit or stash them first")
 	}
 	return nil
@@ -216,12 +273,13 @@ func isTerminal(f *os.File) bool {
 }
 
 // confirm asks on a terminal. Without --yes and without a terminal it stops the
-// program, saying what --yes would do.
+// program, saying what --yes would do. --json never asks: without --yes the
+// report is the plan.
 func (a *App) confirm(question, what string) error {
 	if a.Opt.Yes {
 		return nil
 	}
-	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+	if !a.Opt.JSON && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
 		a.printf("%s [y/N] ", question)
 		ans, _ := bufio.NewReader(a.In).ReadString('\n')
 		switch strings.TrimSpace(ans) {
@@ -246,14 +304,17 @@ type stackJSON struct {
 		Base     string `json:"base"`
 		Head     string `json:"head"`
 		PR       *struct {
-			Number int `json:"number"`
+			Number int    `json:"number"`
+			URL    string `json:"url"`
 		} `json:"pr"`
 	} `json:"branches"`
 }
 
 func (a *App) loadStack() error {
 	var data []byte
-	if p := os.Getenv("STACKX_STACK_JSON"); p != "" {
+	if a.stackSnapshot != nil {
+		data = a.stackSnapshot
+	} else if p := os.Getenv("STACKX_STACK_JSON"); p != "" {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return die("%v", err)
@@ -282,13 +343,17 @@ func (a *App) loadStack() error {
 	if err := json.Unmarshal(data, &sj); err != nil {
 		return die("cannot read gh stack view --json: %v", err)
 	}
+	var c bytes.Buffer
+	if json.Compact(&c, data) == nil {
+		a.stackRaw = c.Bytes()
+	}
 	a.trunk = sj.Trunk
 	a.current, _ = a.Git.Run("symbolic-ref", "-q", "--short", "HEAD")
 	a.layers = nil
 	for _, b := range sj.Branches {
 		l := &Layer{Name: b.Name, Merged: b.IsMerged, Queued: b.IsQueued, RecBase: b.Base, JHead: b.Head}
 		if b.PR != nil && b.PR.Number != 0 {
-			l.PRNum = fmt.Sprint(b.PR.Number)
+			l.PRNum, l.PRURL = fmt.Sprint(b.PR.Number), b.PR.URL
 		}
 		a.layers = append(a.layers, l)
 	}

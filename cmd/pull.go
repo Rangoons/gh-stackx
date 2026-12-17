@@ -22,6 +22,7 @@ func pullCmd() *cobra.Command {
 	f.BoolVar(&opt.DryRun, "dry-run", false, "show the plan; change nothing")
 	f.BoolVar(&opt.Continue, "continue", false, "resume after resolving a conflict")
 	f.BoolVar(&opt.Abort, "abort", false, "give up a paused pull; no branch moves")
+	f.BoolVar(&opt.Autostash, "autostash", false, "stash uncommitted changes first and restore them after, instead of refusing")
 	c.MarkFlagsMutuallyExclusive("continue", "abort")
 	return c
 }

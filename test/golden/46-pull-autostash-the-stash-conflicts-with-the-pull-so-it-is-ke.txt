@@ -1,0 +1,25 @@
+========== pull --autostash: the stash conflicts with the pull, so it is kept
+Out of sync.  3 layers · main on origin
+
+Pull takes the remote (1)
+╭───────────────────────────╮
+│ c3 (here)                 │
+│ ↓ behind: 1 remote commit │
+╰───────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
+
+Stashed your uncommitted changes.
+Auto-merging g3
+CONFLICT (content): Merge conflict in g3
+Your uncommitted changes conflict with the pull, and are still in the stash (<sha>).
+The conflicts are in your working tree. Once they are resolved, drop the stash: git stash drop stash@{0}
+To try again from a clean tree: git checkout -- . && git stash apply <sha>
+Moved 1 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+In sync.  3 layers · main on origin
+Next: nothing to do
+ok: exit 0: the pull finished, c3 moved
+ok: says the stash is kept and how to recover
+ok: the stash is still there, the conflict is in the tree
+ok: no "Restored" line

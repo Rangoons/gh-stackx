@@ -1,17 +1,26 @@
 ========== shape extends, and replaying c4 conflicts: abort leaves the stack as it was (#33)
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  2f +2 -0           c3
-#14      -                remote-only     not local            take remote  -                  -                  c4
+Out of sync.  4 layers · main on origin
 
-Replaying c4 (remote copy, 1 commits) onto <sha>
-Auto-merging g1
-CONFLICT (content): Merge conflict in g1
-error: could not apply <sha>... c4
-Could not apply <sha>... c4
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14                                          │
+│ ⇣ remote-only: added to the stack on the remote │
+│ replays 1 remote commit onto c3                 │
+╰─────────────────────────────────────────────────╯
+
+Pull keeps local (1)
+╭─────────────────────────────────────────────────╮
+│ c3 #13 (here)                                   │
+│ ↑ ahead: 1 local commit                         │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
+
+✗ c4: conflict replaying 1 remote commit onto c3
 
 Conflict while replaying c4. No branch has moved yet.
+Conflicted files:
+  g1
 Fix the files, git add them, then run: gh stackx pull --continue
 To give up: gh stackx pull --abort
 ok: pull exits 3 on the conflict
@@ -21,30 +30,38 @@ Pull aborted; no branch was moved.
 ok: abort exits 0
 ok: abort: stack keeps its old shape, gh stack never called
 ok: abort: no branch moved or created
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  2f +2 -0           c3
-#14      -                remote-only     not local            take remote  -                  -                  c4
+Out of sync.  4 layers · main on origin
 
-Replaying c4 (remote copy, 1 commits) onto <sha>
-Auto-merging g1
-CONFLICT (content): Merge conflict in g1
-error: could not apply <sha>... c4
-Could not apply <sha>... c4
+Pull takes the remote (1)
+╭─────────────────────────────────────────────────╮
+│ c4 #14                                          │
+│ ⇣ remote-only: added to the stack on the remote │
+│ replays 1 remote commit onto c3                 │
+╰─────────────────────────────────────────────────╯
+
+Pull keeps local (1)
+╭─────────────────────────────────────────────────╮
+│ c3 #13 (here)                                   │
+│ ↑ ahead: 1 local commit                         │
+╰─────────────────────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
+
+✗ c4: conflict replaying 1 remote commit onto c3
 
 Conflict while replaying c4. No branch has moved yet.
+Conflicted files:
+  g1
 Fix the files, git add them, then run: gh stackx pull --continue
 To give up: gh stackx pull --abort
 ok: pull again conflicts
-Adding the remote's layers c4 to your stack (gh stack unstack --local; gh stack checkout 7). Backup: <backup-id>
-Moved 1 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
-
-PR       author           state           vs remote            pull         PR diff now        if pushed          branch
-#11      -                in sync         =                    no change    -                  -                  c1
-#12      -                in sync         =                    no change    -                  -                  c2
-#13      -                ahead           +1 local             keep local   -                  2f +2 -0           c3
-#14      -                diverged        1 edited, +0/+0      keep local   -                  1f +1 -1           c4
+{"version":1,"command":"pull","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"ahead","next":"push","shape":"same","warnings":[],"pull":{"applied":true,"backup":"<backup-id>","moved":["c4"],"shapeImported":true,"conflict":null}}
+{"name":"c1","current":false,"pr":{"number":11,"url":null,"owner":null,"mine":null},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":{"number":12,"url":null,"owner":null,"mine":null},"state":"in-sync","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"no-change","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":{"number":13,"url":null,"owner":null,"mine":null},"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":2,"additions":2,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c4","current":false,"pr":{"number":14,"url":null,"owner":null,"mine":null},"state":"diverged","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":1},"pullChoice":"keep-local","why":"only local changed since last sync","diff":{"now":null,"afterPush":{"files":1,"additions":1,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+exit=0
 ok: continue exits 0
+ok: continue --json: c4 added to the stack; the shapes now the same
 ok: continue adds c4 to the stack
 ok: continue: back on c3, c4 one commit on it
