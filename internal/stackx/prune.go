@@ -182,7 +182,7 @@ func (a *App) restore() error {
 // the process ids in them.
 func (a *App) printBackups(backups []backupReport) {
 	th := a.styles()
-	now := a.Now()
+	now := a.now()
 	ages := make([]string, len(backups))
 	w := 0
 	for i, b := range backups {

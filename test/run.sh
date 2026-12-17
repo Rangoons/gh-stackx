@@ -7,6 +7,9 @@
 # test/golden/NN-<step>.txt. Any difference from the committed goldens fails the run.
 # UPDATE_GOLDEN=1 rewrites them instead; review the diff like any other change.
 set -euo pipefail
+for tool in jq script; do
+  command -v "$tool" >/dev/null || { echo "test/run.sh needs $tool on PATH (ubuntu: sudo apt-get install jq bsdutils)"; exit 1; }
+done
 HERE="$(cd "$(dirname "$0")" && pwd)"
 X="$(dirname "$HERE")/gh-stackx"
 FIX="$HERE/fixtures/gh-stack-view"

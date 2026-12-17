@@ -33,7 +33,7 @@ func (a *App) backupIDs() []string {
 // newBackup saves branch tips under a new id and keeps the newest 10 ids.
 // entries are name, sha pairs; an empty sha is skipped.
 func (a *App) newBackup(entries [][2]string) {
-	a.backupID = fmt.Sprintf("%s-%d", a.Now().Format("20060102-150405"), os.Getpid())
+	a.backupID = fmt.Sprintf("%s-%d", a.now().Format("20060102-150405"), os.Getpid())
 	if !a.addToBackup(entries) {
 		return
 	}

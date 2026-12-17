@@ -304,7 +304,7 @@ func (a *App) finishAbort(ps *pullState) {
 		a.Git.Run("rebase", "--abort")
 	}
 	if ps != nil {
-		a.Git.Run(ps.homeArgs()...)
+		a.returnHome(ps)
 	}
 	os.Remove(a.statePath)
 	a.restoreStash(ps)
@@ -673,6 +673,9 @@ func (a *App) pullContinue() error {
 				return dieCode(3, "still conflicted; fix, git add, then gh stackx pull --continue")
 			}
 			a.printf("%s", out)
+			if ps.autostash != "" {
+				return die("git rebase --continue failed; run gh stackx pull --abort (it restores your stashed changes)")
+			}
 			return die("git rebase --continue failed")
 		}
 	}

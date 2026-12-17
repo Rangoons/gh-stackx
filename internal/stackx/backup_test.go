@@ -1,6 +1,7 @@
 package stackx
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,5 +33,22 @@ func TestBackupAge(t *testing.T) {
 	}
 	if got := backupAge("before-the-port", taken); got != "" {
 		t.Errorf("an id without a time: %q, want no age", got)
+	}
+}
+
+func TestNowSetDirectly(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	a := &App{Now: func() time.Time { return at }}
+	if !a.now().Equal(at) {
+		t.Fatalf("now() = %v, want %v", a.now(), at)
+	}
+	if got := (&App{}).now(); got.IsZero() {
+		t.Fatal("now() without Now should fall back to the wall clock")
+	}
+	r := newRepo(t)
+	a.Git = r.git
+	a.newBackup([][2]string{{"b", r.run("rev-parse", "HEAD")}})
+	if want := "20260102-030405-"; !strings.HasPrefix(a.backupID, want) {
+		t.Fatalf("backup id %q, want prefix %q", a.backupID, want)
 	}
 }

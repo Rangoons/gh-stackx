@@ -41,7 +41,7 @@ Useful flags:
 - `pull --keep <branch>` / `--take <branch>`: keep local or take remote for a diverged layer pull can't decide on.
 - `pull --continue` / `--abort`: resume or give up a pull paused on a conflict.
 - `pull --dry-run`: show the plan, change nothing.
-- `pull --autostash`: stash uncommitted changes (tracked files) before the pull and restore them after, instead of refusing. A pull paused on a conflict holds the stash until `--continue` finishes or `--abort` ends it. If restoring conflicts, the stash is kept and the output says how to recover it.
+- `pull --autostash`: stash uncommitted changes (tracked files) before the pull and restore them after, instead of refusing. A pull paused on a conflict holds the stash until `--continue` finishes or `--abort` ends it. If restoring conflicts, the stash is kept and the output says how to recover it. Untracked files are left in place (tracked changes only, like git's `--autostash`).
 - `push --allow <branch>`: push even though it drops remote commits on that branch.
 - `push --allow-size <branch>`: accept a much larger PR diff on that branch.
 - `push`, `prune`, `restore`: `-y`/`--yes` skips the prompt. Without a terminal and without `--yes`, they print the plan and change nothing.

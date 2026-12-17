@@ -230,3 +230,15 @@ func TestDetachedStartRoundTripsAndReturns(t *testing.T) {
 		t.Fatalf("on branch %q, want detached", b)
 	}
 }
+
+func TestReturnHomeEmptyStateDoesNothing(t *testing.T) {
+	r := newRepo(t)
+	var errb bytes.Buffer
+	a := &App{Git: r.git, Out: &bytes.Buffer{}, Err: &errb, pullOut: &pullReport{}}
+	a.statePath = r.git.Dir + "/.git/pull-state"
+	before := r.run("rev-parse", "HEAD")
+	a.finishAbort(&pullState{})
+	if got := r.run("rev-parse", "HEAD"); got != before || errb.Len() != 0 {
+		t.Fatalf("HEAD %s (was %s), stderr %q; want no change and no warning", got, before, errb.String())
+	}
+}

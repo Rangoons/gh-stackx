@@ -173,6 +173,15 @@ func clock(env string) func() time.Time {
 	return time.Now
 }
 
+// now is the time, from a.Now when set, else the wall clock; a test may build
+// an App without New and set Now directly. STACKX_NOW is read only in New.
+func (a *App) now() time.Time {
+	if a.Now == nil {
+		return time.Now()
+	}
+	return a.Now()
+}
+
 func (a *App) printf(format string, args ...any) { fmt.Fprintf(a.Out, format, args...) }
 func (a *App) println(args ...any)               { fmt.Fprintln(a.Out, args...) }
 
