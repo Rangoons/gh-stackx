@@ -1,0 +1,17 @@
+========== pull --autostash: a conflict, resolved and continued, restores the stash at the end
+{"version":1,"command":"pull","trunk":{"name":"main","behind":0},"remote":"origin","verdict":"out-of-sync","next":"pull","shape":"unknown","warnings":[],"pull":{"applied":false,"backup":null,"moved":[],"shapeImported":false,"conflict":{"layer":"c2","files":["g2"]},"autostash":"stashed"}}
+{"name":"c1","current":false,"pr":null,"state":"behind","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":1,"edited":0},"pullChoice":"take-remote","why":null,"diff":{"now":null,"afterPush":null},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c2","current":false,"pr":null,"state":"ahead","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":1,"remote":0,"edited":0},"pullChoice":"keep-local","why":null,"diff":{"now":null,"afterPush":{"files":1,"additions":2,"deletions":1}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+{"name":"c3","current":true,"pr":null,"state":"restacked","rebased":false,"prunable":false,"notOnParent":false,"commits":{"local":0,"remote":0,"edited":0},"pullChoice":"keep-local","why":"rebased locally","diff":{"now":null,"afterPush":{"files":1,"additions":1,"deletions":0}},"local":{"head":"<sha>","base":"<sha>"},"remote":{"head":"<sha>","base":"<sha>"},"lastSync":{"head":"<sha>","base":"<sha>"}}
+exit=3
+ok: report: stashed while paused
+✓ c2: replayed 2 local commits onto c1
+✓ c3: replayed 1 local commit onto c2
+Restored your uncommitted changes.
+Moved 3 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+Ahead of the remote.  3 layers · main on origin
+Next: gh stackx push
+ok: continue: exit 0, restored after the moves
+ok: finished: the edit back, no stash, no pull-state
+ok: the paused edit to g1 was never lost, tree has only that change

@@ -30,6 +30,8 @@ type pullState struct {
 	// reports a paused pull's layers from it, as gh stack can't read the stack
 	// while HEAD is detached.
 	stack string
+	// The commit holding the changes --autostash set aside, or "" (Go only).
+	autostash string
 }
 
 func (a *App) saveState(ps *pullState) error {
@@ -37,6 +39,9 @@ func (a *App) saveState(ps *pullState) error {
 	fmt.Fprintf(&b, "orig=%s\nbackup=%s\nbottom=%s\nconflict=%s\n", ps.orig, a.backupID, ps.bottom, ps.conflict)
 	if ps.importStack != 0 {
 		fmt.Fprintf(&b, "import=%d\nadded=%s\n", ps.importStack, strings.Join(ps.added, ","))
+	}
+	if ps.autostash != "" {
+		fmt.Fprintf(&b, "autostash=%s\n", ps.autostash)
 	}
 	if ps.stack != "" {
 		fmt.Fprintf(&b, "stack=%s\n", ps.stack)
@@ -71,6 +76,8 @@ func (a *App) loadState() (*pullState, error) {
 			ps.importStack, _ = strconv.Atoi(v)
 		case "added":
 			ps.added = strings.Split(v, ",")
+		case "autostash":
+			ps.autostash = v
 		case "stack":
 			ps.stack = v
 		case "entry":
@@ -267,6 +274,55 @@ func (a *App) finishAbort(ps *pullState) {
 		a.Git.Run("switch", "--quiet", ps.orig)
 	}
 	os.Remove(a.statePath)
+	a.restoreStash(ps)
+}
+
+// stashChanges sets the uncommitted changes aside, as a commit it can name
+// whatever else lands on the stash list meanwhile.
+func (a *App) stashChanges() (string, error) {
+	if _, err := a.Git.Run("stash", "push", "--quiet", "--message", "gh-stackx autostash"); err != nil {
+		return "", die("could not stash your uncommitted changes: %v", err)
+	}
+	sha, err := a.Git.Run("rev-parse", "--verify", "--quiet", "refs/stash")
+	if err != nil || sha == "" {
+		return "", die("could not stash your uncommitted changes")
+	}
+	a.println("Stashed your uncommitted changes.")
+	a.pullOut.Autostash = "stashed"
+	return sha, nil
+}
+
+// restoreStash puts the stashed changes back once the pull is over. When they
+// conflict with what the pull brought, the stash stays, the conflicts stay in
+// the working tree, and the way to recover is named. A stash that wasn't
+// applied is never dropped.
+func (a *App) restoreStash(ps *pullState) {
+	if ps == nil || ps.autostash == "" {
+		return
+	}
+	sha := ps.autostash
+	// The entry's name on the stash list, found by its commit.
+	entry := ""
+	if list, err := a.Git.Run("stash", "list", "--format=%H %gd"); err == nil {
+		for _, line := range strings.Split(list, "\n") {
+			if h, ref, ok := strings.Cut(line, " "); ok && h == sha {
+				entry = ref
+			}
+		}
+	}
+	if out, err := a.Git.Combined(nil, "stash", "apply", "--quiet", sha); err != nil {
+		a.pullOut.Autostash = "kept"
+		fmt.Fprint(a.Err, out)
+		a.println("Your uncommitted changes conflict with the pull, and are still in the stash (" + sha[:min(len(sha), 8)] + ").")
+		a.println("The conflicts are in your working tree. Once they are resolved, drop the stash: git stash drop " + entry)
+		a.println("To try again from a clean tree: git checkout -- . && git stash apply " + sha)
+		return
+	}
+	if entry != "" {
+		a.Git.Run("stash", "drop", "--quiet", entry)
+	}
+	a.pullOut.Autostash = "restored"
+	a.println("Restored your uncommitted changes.")
 }
 
 // finalizePull moves every branch in one transaction, after a backup, then
@@ -326,11 +382,13 @@ func (a *App) finalizePull(ps *pullState) error {
 	os.Remove(a.statePath)
 	if ps.importStack != 0 {
 		if err := a.importShape(ps.importStack, ps.added, ps.orig); err != nil {
+			a.restoreStash(ps)
 			return err
 		}
 		a.shape.cmp = shapeEqual // the stack now has the remote's layers
 	}
 	a.pullOut.Applied, a.pullOut.Moved, a.pullOut.ShapeImported = true, names, ps.importStack != 0
+	a.restoreStash(ps)
 	if moved > 0 {
 		a.printf("Moved %d branch(es). Backup: %s (gh stackx restore %s)\n", moved, a.backupID, a.backupID)
 	} else {
@@ -417,8 +475,11 @@ func (a *App) pull() error {
 	if a.rebaseInProgress() {
 		return die("a git rebase is in progress")
 	}
-	if err := a.requireClean(); err != nil {
-		return err
+	// A dry run changes nothing, so it doesn't need the tree clean either way.
+	if !(a.Opt.Autostash && a.Opt.DryRun) {
+		if err := a.requireClean(); err != nil && !a.Opt.Autostash {
+			return err
+		}
 	}
 	a.fullBases = true
 	if err := a.resolveRemote(); err != nil {
@@ -507,7 +568,15 @@ func (a *App) pull() error {
 			}
 		}
 	}
+	if a.Opt.Autostash && a.dirty() {
+		sha, err := a.stashChanges()
+		if err != nil {
+			return err
+		}
+		ps.autostash = sha
+	}
 	if err := a.saveState(ps); err != nil {
+		a.restoreStash(ps)
 		return err
 	}
 	if err := a.runReplays(ps, 0); err != nil {

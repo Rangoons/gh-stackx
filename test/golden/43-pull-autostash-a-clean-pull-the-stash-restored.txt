@@ -1,0 +1,32 @@
+========== pull --autostash: a clean pull, the stash restored
+Out of sync.  3 layers · main on origin
+
+Pull takes the remote (1)
+╭───────────────────────────╮
+│ c1                        │
+│ ↓ behind: 1 remote commit │
+╰───────────────────────────╯
+
+Pull restacks (2)
+╭───────────────────────────╮
+│ c3 (here)                 │
+│ ✓ in sync                 │
+│ replays 1 commit onto c2  │
+╰───────────────────────────╯
+╭───────────────────────────╮
+│ c2                        │
+│ ✓ in sync                 │
+│ replays 1 commit onto c1  │
+╰───────────────────────────╯
+
+Stashed your uncommitted changes.
+✓ c2: replayed 1 commit onto c1
+✓ c3: replayed 1 commit onto c2
+Restored your uncommitted changes.
+Moved 3 branch(es). Backup: <backup-id> (gh stackx restore <backup-id>)
+
+Ahead of the remote.  3 layers · main on origin
+Next: gh stackx push
+ok: exit 0; stashed, then restored
+ok: c1 moved, the edit is back, no stash left
+ok: restored comes before the verdict

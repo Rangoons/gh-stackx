@@ -1,0 +1,25 @@
+========== pull --autostash: without it, uncommitted changes still refuse; a dry run stashes nothing
+gh stackx: uncommitted changes; commit or stash them first
+ok: refused as before, exit 1, nothing stashed
+Out of sync.  3 layers · main on origin
+
+Pull takes the remote (1)
+╭───────────────────────────╮
+│ c1                        │
+│ ↓ behind: 1 remote commit │
+╰───────────────────────────╯
+
+Pull restacks (2)
+╭───────────────────────────╮
+│ c3 (here)                 │
+│ ✓ in sync                 │
+│ replays 1 commit onto c2  │
+╰───────────────────────────╯
+╭───────────────────────────╮
+│ c2                        │
+│ ✓ in sync                 │
+│ replays 1 commit onto c1  │
+╰───────────────────────────╯
+
+Dry run: nothing changed.
+ok: dry run: exit 0, the plan, nothing stashed, edit still there

@@ -104,6 +104,8 @@ To compare the two sides of any layer: `git range-diff <remote.base>..<remote.he
 }
 ```
 
+With `--autostash`, when changes were stashed, `autostash` is added: `"stashed"` while a conflict holds the pull (exit 3), then `"restored"` once the pull finishes or is aborted, or `"kept"` when restoring them conflicted and the stash was kept. Without a stash the key is absent.
+
 `moved` lists the branches pull moved or created; `backup` is `null` when it took none. `applied` is false with `--dry-run`, and then `moved` lists what would move and `shapeImported` whether the remote's layers would join the stack. `shapeImported` is true when pull brought in layers added on GitHub. On a conflict (exit 3) `conflict` is `{ "layer": "b3", "files": ["notes.txt"] }`, nothing has moved, and `layers` are as the pull found them; resume with `pull --continue` or `pull --abort`, which take `--json` too (`--abort` reports `applied: false`).
 
 ### `push`

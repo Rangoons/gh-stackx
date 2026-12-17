@@ -873,6 +873,76 @@ on_tty $X restore "$id" --yes
 check "restore: no escape codes" '[ $rc = 0 ] && echo "$out" | grep -q "^Restored 1 branches from " && ! has_esc'
 unset NO_COLOR
 
+# ---------------------------------------------------------------- pull --autostash
+# spec 4.2: uncommitted changes are stashed before any replay and restored once the pull is over.
+
+# mate_edit <branch> <file> <content>: the teammate commits <content> to <file> on <branch> and pushes it.
+mate_edit() { (cd "$ROOT/$LABEL-mate"; git switch -q "$1"; printf '%s' "$3" > "$2"; git commit -qam "$1: mate edits $2"; git push -q origin "$1"); }
+# pull_run <args...>: run pull, printing it; sets out and rc.
+pull_run() { set +e; out=$($X pull "$@" 2>&1); rc=$?; set -e; echo "$out"; }
+stashes() { git stash list | wc -l | tr -d ' '; }
+pull_state() { echo "$(git rev-parse --git-common-dir)/stackx/pull-state"; }
+
+step "pull --autostash: without it, uncommitted changes still refuse; a dry run stashes nothing"
+LABEL=autostash; fresh_stack $LABEL; mate_of $LABEL
+mate_edit c1 g1 $'a\nb\nc\nmate\n'
+cd "$ROOT/$LABEL"; git fetch -q origin
+echo dirty >> g2
+pull_run --no-fetch
+check "refused as before, exit 1, nothing stashed" '[ $rc = 1 ] && echo "$out" | grep -qF "uncommitted changes; commit or stash them first" && [ "$(stashes)" = 0 ]'
+pull_run --no-fetch --autostash --dry-run
+check "dry run: exit 0, the plan, nothing stashed, edit still there" '[ $rc = 0 ] && echo "$out" | grep -qxF "Dry run: nothing changed." && [ "$(stashes)" = 0 ] && grep -qx dirty g2'
+
+step "pull --autostash: a clean pull, the stash restored"
+pull_run --no-fetch --autostash
+check "exit 0; stashed, then restored" '[ $rc = 0 ] && echo "$out" | grep -qxF "Stashed your uncommitted changes." && echo "$out" | grep -qxF "Restored your uncommitted changes."'
+check "c1 moved, the edit is back, no stash left" '[ "$(git rev-parse c1)" = "$(git rev-parse origin/c1)" ] && grep -qx dirty g2 && [ "$(stashes)" = 0 ]'
+check "restored comes before the verdict" '[ "$(echo "$out" | grep -n "^Restored" | cut -d: -f1)" -lt "$(echo "$out" | grep -n "^Next:" | cut -d: -f1)" ]'
+
+# A conflict in c2 (mate's c1 edits g2; mine c2 edits it too), with an uncommitted edit to g1 on top.
+conflict_setup() {
+  LABEL=$1; fresh_stack $LABEL; mate_of $LABEL
+  mate_edit c1 g2 $'a\nb mate\nc\n'
+  cd "$ROOT/$LABEL"; git fetch -q origin
+  git switch -q c2; printf 'a\nb me\nc\nc2 v1\n' > g2; git commit -qam "c2: me"
+  git switch -q c3; git rebase -q c2
+  echo dirty >> g1
+  stack_json3
+}
+
+step "pull --autostash: a conflict pauses it holding the stash; --abort restores it"
+conflict_setup autostash-abort
+before=$(git for-each-ref refs/heads)
+pull_run --no-fetch --autostash
+check "exit 3, the changes stashed, tree clean" '[ $rc = 3 ] && echo "$out" | grep -qxF "Stashed your uncommitted changes." && [ "$(stashes)" = 1 ] && ! echo "$out" | grep -q "^Restored"'
+check "pull-state remembers the stash" 'grep -qx "autostash=$(git rev-parse refs/stash)" "$(pull_state)"'
+pull_run --no-fetch --autostash
+check "a second pull is refused while paused" '[ $rc = 1 ] && echo "$out" | grep -qF "a pull is in progress"'
+pull_run --abort
+check "abort: no branch moved, the edit back, no stash left" '[ $rc = 0 ] && [ "$(git for-each-ref refs/heads)" = "$before" ] && grep -qx dirty g1 && [ "$(stashes)" = 0 ] && [ ! -e "$(pull_state)" ]'
+check "abort says it restored" 'echo "$out" | grep -qxF "Restored your uncommitted changes."'
+
+step "pull --autostash: a conflict, resolved and continued, restores the stash at the end"
+conflict_setup autostash-continue
+jrun pull --no-fetch --autostash
+jcheck "report: stashed while paused" '.pull.autostash == "stashed" and .pull.conflict.layer == "c2"'
+printf 'a\nb mate+me\nc\nc2 v1\n' > g2; git add g2
+pull_run --continue
+check "continue: exit 0, restored after the moves" '[ $rc = 0 ] && echo "$out" | grep -qxF "Restored your uncommitted changes." && echo "$out" | grep -q "^Moved 3 branch"'
+check "finished: the edit back, no stash, no pull-state" '[ "$(stashes)" = 0 ] && grep -qx dirty g1 && [ ! -e "$(pull_state)" ]'
+check "the paused edit to g1 was never lost, tree has only that change" '[ "$(git status --porcelain | grep -v "^??")" = " M g1" ]'
+
+step "pull --autostash: the stash conflicts with the pull, so it is kept"
+LABEL=autostash-pop; fresh_stack $LABEL; mate_of $LABEL
+mate_edit c3 g3 $'mate\nb\nc\nc3\n'
+cd "$ROOT/$LABEL"; git fetch -q origin
+printf 'me\nb\nc\nc3\n' > g3
+pull_run --no-fetch --autostash
+check "exit 0: the pull finished, c3 moved" '[ $rc = 0 ] && [ "$(git rev-parse c3)" = "$(git rev-parse origin/c3)" ]'
+check "says the stash is kept and how to recover" 'echo "$out" | grep -qE "^Your uncommitted changes conflict with the pull, and are still in the stash \([0-9a-f]{8}\)\.$" && echo "$out" | grep -qF "git stash apply "'
+check "the stash is still there, the conflict is in the tree" '[ "$(stashes)" = 1 ] && grep -q "^<<<<<<<" g3'
+check "no \"Restored\" line" '! echo "$out" | grep -q "^Restored"'
+
 echo
 if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi
 echo "ALL SCENARIOS RAN"

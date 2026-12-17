@@ -2,7 +2,9 @@ package stackx
 
 import (
 	"bytes"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Rangoons/gh-stackx/internal/theme"
@@ -152,5 +154,55 @@ func TestProgressTicksToDone(t *testing.T) {
 		if got := out.String(); got != tt.want {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
+	}
+}
+
+// The stash --autostash takes is remembered in pull-state, and put back by its
+// commit: a stash entry pushed meanwhile doesn't confuse it, and one that
+// conflicts is kept, never dropped.
+func TestAutostashStateAndRestore(t *testing.T) {
+	r := newRepo(t)
+	a := &App{Git: r.git, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, pullOut: &pullReport{}}
+	a.statePath = r.git.Dir + "/.git/pull-state"
+	f := r.git.Dir + "/f"
+
+	os.WriteFile(f, []byte("mine\n"), 0o644)
+	sha, err := a.stashChanges()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.dirty() {
+		t.Fatal("tree still dirty after stashing")
+	}
+	if err := a.saveState(&pullState{orig: "main", autostash: sha}); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := a.loadState()
+	if err != nil || ps.autostash != sha {
+		t.Fatalf("autostash after reload = %q, %v; want %q", ps.autostash, err, sha)
+	}
+
+	// Another stash lands on top meanwhile.
+	os.WriteFile(f, []byte("other\n"), 0o644)
+	r.run("stash", "push", "-q")
+	a.restoreStash(ps)
+	if got, _ := os.ReadFile(f); string(got) != "mine\n" || a.pullOut.Autostash != "restored" {
+		t.Fatalf("restored file = %q, report %q", got, a.pullOut.Autostash)
+	}
+	if n := len(strings.Split(r.run("stash", "list"), "\n")); n != 1 {
+		t.Fatalf("stash entries = %d, want only the other one", n)
+	}
+
+	// A conflicting restore keeps the entry.
+	r.run("checkout", "-q", "--", ".")
+	os.WriteFile(f, []byte("mine2\n"), 0o644)
+	sha, _ = a.stashChanges()
+	r.commit("upstream", "f", "theirs\n")
+	a.restoreStash(&pullState{autostash: sha})
+	if a.pullOut.Autostash != "kept" {
+		t.Fatalf("report = %q, want kept", a.pullOut.Autostash)
+	}
+	if !strings.Contains(r.run("stash", "list", "--format=%H"), sha) {
+		t.Fatal("conflicting stash was dropped")
 	}
 }

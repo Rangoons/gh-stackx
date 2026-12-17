@@ -46,6 +46,7 @@ type Options struct {
 	DryRun    bool
 	Continue  bool
 	Abort     bool
+	Autostash bool // pull: stash uncommitted changes first, restore them after
 	Keep      []string
 	Take      []string
 	Allow     []string
@@ -202,11 +203,17 @@ func (a *App) rebaseInProgress() bool {
 	return false
 }
 
-func (a *App) requireClean() error {
+// dirty reports uncommitted changes to tracked files, staged or not.
+func (a *App) dirty() bool {
 	if _, err := a.Git.Run("diff", "--quiet"); err != nil {
-		return die("uncommitted changes; commit or stash them first")
+		return true
 	}
-	if _, err := a.Git.Run("diff", "--cached", "--quiet"); err != nil {
+	_, err := a.Git.Run("diff", "--cached", "--quiet")
+	return err != nil
+}
+
+func (a *App) requireClean() error {
+	if a.dirty() {
 		return die("uncommitted changes; commit or stash them first")
 	}
 	return nil

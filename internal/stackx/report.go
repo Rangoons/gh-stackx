@@ -87,6 +87,9 @@ type pullReport struct {
 	Moved         []string        `json:"moved"`
 	ShapeImported bool            `json:"shapeImported"`
 	Conflict      *conflictReport `json:"conflict"`
+	// With --autostash, when changes were stashed: "stashed" (pull paused, the
+	// stash held), "restored" or "kept" (restoring conflicted).
+	Autostash string `json:"autostash,omitempty"`
 }
 
 type conflictReport struct {

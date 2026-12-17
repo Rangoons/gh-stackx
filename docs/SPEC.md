@@ -157,7 +157,7 @@ the port's scratch benchmark), measured locally with `--no-fetch`:
 - [ ] **4.1 Who changed it** (not ticketed: GitHub logs its post-merge
       restack as a force-push by whoever merged, so the approach is undecided). Where GitHub has commits you don't, show their
       authors: "+2 from GitHub (alice)". Also in push blocks.
-- [ ] **4.2 `pull --autostash`** (#11), instead of refusing on uncommitted changes.
+- [x] **4.2 `pull --autostash`** (#11), instead of refusing on uncommitted changes.
 - [ ] **4.3 Prune cleans up** (#12) `refs/stackx/synced*` of the branches it deletes.
 - [ ] **4.4 Detached HEAD** (#13). A pull started detached returns to the same commit.
 - [ ] **4.5 gh-stack locks** (#30). Refuse to move refs while a gh-stack

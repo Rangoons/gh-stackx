@@ -9,5 +9,3 @@ ok: push: git refuses the stale lease, and its output has no escape codes either
 ok: prune: no escape codes
 ok: restore's list: no escape codes
 ok: restore: no escape codes
-
-ALL SCENARIOS RAN
