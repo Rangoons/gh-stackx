@@ -1,0 +1,35 @@
+========== prune deletes the last-sync refs of what it deletes; restore then status and pull cope
+ok: setup: every layer has both sync refs
+Merged on GitHub, still local:
+  c1
+Not a terminal, so nothing changed. Re-run with --yes to delete them.
+ok: without --yes and without a terminal: nothing deleted, refs kept
+Merged on GitHub, still local:
+  c1
+Deleted c1
+Backup: <backup-id> (gh stackx restore <backup-id>)
+ok: prune --yes: c1 and its sync refs gone
+ok: the layers prune left alone keep both refs
+ok: the backup of c1 stays
+No merged branches to prune.
+ok: a second prune has nothing to do
+  c1: none -> <sha>
+Restored 1 branches from <backup-id>.
+ok: restore brings c1 back, still without a last sync
+In sync.  3 layers · main on origin
+
+Nothing to do  ✓ c3 (here)   ✓ c2   ● c1 (merged, prunable)
+
+Next: gh stackx prune
+ok: status: c1 is merged and prunable again, no complaint
+In sync.  3 layers · main on origin
+
+Nothing to do  ✓ c3 (here)   ✓ c2   ● c1 (merged, prunable)
+
+No branch needed to move.
+
+In sync.  3 layers · main on origin
+Next: gh stackx prune
+ok: pull: nothing to move, exit 0
+
+ALL SCENARIOS RAN

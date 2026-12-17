@@ -74,8 +74,25 @@ func (a *App) prune() error {
 			a.printf("Deleted %s\n", t)
 		}
 	}
+	a.dropSyncRefs(a.pruneOut.Deleted)
 	a.printf("Backup: %s (gh stackx restore %s)\n", a.backupID, a.backupID)
 	return nil
+}
+
+// dropSyncRefs deletes the last-sync refs of branches that are gone, in one
+// transaction. The backups stay: a restored branch simply has no last sync.
+func (a *App) dropSyncRefs(branches []string) {
+	var in strings.Builder
+	for _, b := range branches {
+		for _, p := range []string{"refs/stackx/synced/", "refs/stackx/synced-base/"} {
+			if a.Git.Rev(p+b) != "" {
+				fmt.Fprintf(&in, "delete %s%s\n", p, b)
+			}
+		}
+	}
+	if in.Len() > 0 {
+		a.Git.RunInput(in.String(), "update-ref", "--stdin")
+	}
 }
 
 // Restore lists backups, or resets branches to one.

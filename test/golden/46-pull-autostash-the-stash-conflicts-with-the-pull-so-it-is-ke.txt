@@ -23,5 +23,3 @@ ok: exit 0: the pull finished, c3 moved
 ok: says the stash is kept and how to recover
 ok: the stash is still there, the conflict is in the tree
 ok: no "Restored" line
-
-ALL SCENARIOS RAN

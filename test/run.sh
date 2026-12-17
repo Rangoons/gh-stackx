@@ -943,6 +943,30 @@ check "says the stash is kept and how to recover" 'echo "$out" | grep -qE "^Your
 check "the stash is still there, the conflict is in the tree" '[ "$(stashes)" = 1 ] && grep -q "^<<<<<<<" g3'
 check "no \"Restored\" line" '! echo "$out" | grep -q "^Restored"'
 
+# spec 4.3: prune deletes the sync refs of the branches it deletes, and only those.
+step "prune deletes the last-sync refs of what it deletes; restore then status and pull cope"
+fresh_stack prune12
+refs_of() { git for-each-ref --format='%(refname)' "refs/stackx/synced/$1" "refs/stackx/synced-base/$1" | wc -l | tr -d ' '; }
+check "setup: every layer has both sync refs" '[ "$(refs_of c1)" = 2 ] && [ "$(refs_of c2)" = 2 ] && [ "$(refs_of c3)" = 2 ]'
+stack_json3 c1
+pull_run_prune() { set +e; out=$($X prune "$@" 2>&1); rc=$?; set -e; echo "$out"; }
+pull_run_prune
+check "without --yes and without a terminal: nothing deleted, refs kept" '[ $rc = 0 ] && git rev-parse -q --verify refs/heads/c1 >/dev/null && [ "$(refs_of c1)" = 2 ]'
+pull_run_prune --yes
+check "prune --yes: c1 and its sync refs gone" '[ $rc = 0 ] && ! git rev-parse -q --verify refs/heads/c1 >/dev/null && [ "$(refs_of c1)" = 0 ]'
+check "the layers prune left alone keep both refs" '[ "$(refs_of c2)" = 2 ] && [ "$(refs_of c3)" = 2 ]'
+pid=$(git for-each-ref --format='%(refname)' refs/stackx/backup/ | sed -E 's#refs/stackx/backup/([^/]+)/.*#\1#' | sort -u | tail -1)
+check "the backup of c1 stays" 'git rev-parse -q --verify "refs/stackx/backup/$pid/c1" >/dev/null'
+pull_run_prune --yes
+check "a second prune has nothing to do" '[ $rc = 0 ] && echo "$out" | grep -qxF "No merged branches to prune."'
+set +e; out=$($X restore "$pid" --yes 2>&1); rc=$?; set -e; echo "$out"
+check "restore brings c1 back, still without a last sync" '[ $rc = 0 ] && git rev-parse -q --verify refs/heads/c1 >/dev/null && [ "$(refs_of c1)" = 0 ]'
+stack_json3 c1
+set +e; out=$($X status --no-fetch 2>&1); rc=$?; set -e; echo "$out"
+check "status: c1 is merged and prunable again, no complaint" '[ $rc = 0 ] && echo "$out" | grep -qF "● c1 (merged, prunable)"'
+pull_run --no-fetch
+check "pull: nothing to move, exit 0" '[ $rc = 0 ] && ! echo "$out" | grep -qi "decide"'
+
 echo
 if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi
 echo "ALL SCENARIOS RAN"
