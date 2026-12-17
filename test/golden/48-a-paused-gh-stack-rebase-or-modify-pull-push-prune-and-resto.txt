@@ -53,5 +53,3 @@ To <tmp>/sandbox/paused30.git
 Pushed 1 branches.
 ok: a modify journal in pending_submit does not block push
 ok: ...nor does status mention it
-
-ALL SCENARIOS RAN

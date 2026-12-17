@@ -159,7 +159,7 @@ the port's scratch benchmark), measured locally with `--no-fetch`:
       authors: "+2 from GitHub (alice)". Also in push blocks.
 - [x] **4.2 `pull --autostash`** (#11), instead of refusing on uncommitted changes.
 - [x] **4.3 Prune cleans up** (#12) `refs/stackx/synced*` of the branches it deletes.
-- [ ] **4.4 Detached HEAD** (#13). A pull started detached returns to the same commit.
+- [x] **4.4 Detached HEAD** (#13). A pull started detached returns to the same commit.
 - [x] **4.5 gh-stack locks** (#30). Refuse to move refs while a gh-stack
       operation is paused (its journal file exists), the way stackx refuses
       during a git rebase.

@@ -206,3 +206,27 @@ func TestAutostashStateAndRestore(t *testing.T) {
 		t.Fatal("conflicting stash was dropped")
 	}
 }
+
+func TestDetachedStartRoundTripsAndReturns(t *testing.T) {
+	r := newRepo(t)
+	a := &App{Git: r.git, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, pullOut: &pullReport{}}
+	a.statePath = r.git.Dir + "/.git/pull-state"
+	start := r.run("rev-parse", "HEAD")
+	r.run("switch", "-q", "--detach")
+	r.commit("later", "f", "later\n") // HEAD wanders off, as a replay leaves it
+
+	if err := a.saveState(&pullState{detached: start}); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := a.loadState()
+	if err != nil || ps.orig != "" || ps.detached != start {
+		t.Fatalf("reloaded orig=%q detached=%q, %v; want \"\" and %q", ps.orig, ps.detached, err, start)
+	}
+	a.returnHome(ps)
+	if got := r.run("rev-parse", "HEAD"); got != start {
+		t.Fatalf("HEAD = %s, want the starting commit %s", got, start)
+	}
+	if b := r.run("branch", "--show-current"); b != "" {
+		t.Fatalf("on branch %q, want detached", b)
+	}
+}

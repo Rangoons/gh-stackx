@@ -75,6 +75,7 @@ Bottom layer first, as in `gh stack view --json`. When the remote's shape extend
 
 | Field | Values |
 |---|---|
+| `current` | `true` for the layer whose branch is checked out; `false` for every layer when HEAD is detached |
 | `pr` | `null` when the layer has no PR. `url` is `null` when gh stack doesn't know it (a layer added on the remote, not pulled yet); `owner` and `mine` are `null` when GitHub couldn't say |
 | `state` | `in-sync`, `ahead`, `behind`, `restacked`, `diverged`, `new`, `remote-only`, `missing`, `merged` |
 | `rebased` | ahead or behind, with the shared commits on a different base on each side |

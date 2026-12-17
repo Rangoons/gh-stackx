@@ -32,6 +32,8 @@ type pullState struct {
 	stack string
 	// The commit holding the changes --autostash set aside, or "" (Go only).
 	autostash string
+	// The commit HEAD was detached at when the pull began, when orig is "" (Go only).
+	detached string
 }
 
 func (a *App) saveState(ps *pullState) error {
@@ -39,6 +41,9 @@ func (a *App) saveState(ps *pullState) error {
 	fmt.Fprintf(&b, "orig=%s\nbackup=%s\nbottom=%s\nconflict=%s\n", ps.orig, a.backupID, ps.bottom, ps.conflict)
 	if ps.importStack != 0 {
 		fmt.Fprintf(&b, "import=%d\nadded=%s\n", ps.importStack, strings.Join(ps.added, ","))
+	}
+	if ps.detached != "" {
+		fmt.Fprintf(&b, "detached=%s\n", ps.detached)
 	}
 	if ps.autostash != "" {
 		fmt.Fprintf(&b, "autostash=%s\n", ps.autostash)
@@ -78,6 +83,8 @@ func (a *App) loadState() (*pullState, error) {
 			ps.added = strings.Split(v, ",")
 		case "autostash":
 			ps.autostash = v
+		case "detached":
+			ps.detached = v
 		case "stack":
 			ps.stack = v
 		case "entry":
@@ -266,12 +273,38 @@ func (a *App) conflict(layer string) *conflictReport {
 	return &conflictReport{Layer: layer, Files: files}
 }
 
+// homeArgs is the git command that puts HEAD back where the pull began: on
+// its branch, or detached at its commit.
+func (ps *pullState) homeArgs() []string {
+	if ps.orig == "" {
+		return []string{"switch", "--quiet", "--detach", ps.detached}
+	}
+	return []string{"switch", "--quiet", ps.orig}
+}
+
+// returnHome switches back to where the pull began, warning when it can't.
+func (a *App) returnHome(ps *pullState) {
+	if ps.orig == "" && ps.detached == "" {
+		return
+	}
+	if _, err := a.Git.Run(ps.homeArgs()...); err != nil {
+		a.warn("could not switch back to %s", firstNonEmpty(ps.orig, ps.detached))
+	}
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
 func (a *App) finishAbort(ps *pullState) {
 	if a.rebaseInProgress() {
 		a.Git.Run("rebase", "--abort")
 	}
-	if ps != nil && ps.orig != "" {
-		a.Git.Run("switch", "--quiet", ps.orig)
+	if ps != nil {
+		a.Git.Run(ps.homeArgs()...)
 	}
 	os.Remove(a.statePath)
 	a.restoreStash(ps)
@@ -370,9 +403,7 @@ func (a *App) finalizePull(ps *pullState) error {
 			}
 		}
 	}
-	if _, err := a.Git.Run("switch", "--quiet", ps.orig); err != nil {
-		a.warn("could not switch back to %s", ps.orig)
-	}
+	a.returnHome(ps)
 	// Layers kept local have now absorbed the remote's copy: record it so push and later pulls know.
 	for _, e := range ps.entries {
 		if e.R != "" && e.RB != "" {
@@ -381,7 +412,7 @@ func (a *App) finalizePull(ps *pullState) error {
 	}
 	os.Remove(a.statePath)
 	if ps.importStack != 0 {
-		if err := a.importShape(ps.importStack, ps.added, ps.orig); err != nil {
+		if err := a.importShape(ps.importStack, ps.added, ps); err != nil {
 			a.restoreStash(ps)
 			return err
 		}
@@ -594,6 +625,9 @@ func (a *App) pull() error {
 // pullPlan lists the layers pull replays, in stack order, from decideAll's choices.
 func (a *App) pullPlan() *pullState {
 	ps := &pullState{orig: a.current, stack: string(a.stackRaw)}
+	if a.current == "" {
+		ps.detached, _ = a.Git.Run("rev-parse", "HEAD")
+	}
 	for _, ly := range a.layers {
 		if ly.Src == "skip" {
 			continue

@@ -1001,6 +1001,69 @@ set +e; out=$($X status --no-fetch 2>&1); rc=$?; set -e
 check "...nor does status mention it" '! echo "$out" | grep -q "is paused"'
 rm "$cd/gh-stack-modify-state"
 
+# spec 4.4: a pull started on a detached HEAD ends on the same commit, detached.
+at_start() { [ -z "$(git branch --show-current)" ] && [ "$(git rev-parse HEAD)" = "$start" ]; }
+
+step "detached HEAD: a clean pull ends on the same commit, detached"
+LABEL=detached; fresh_stack $LABEL; mate_of $LABEL
+mate_edit c1 g1 $'a\nb\nc\nmate\n'
+cd "$ROOT/$LABEL"; git fetch -q origin
+git switch -q --detach c3; start=$(git rev-parse HEAD); stack_json3
+pull_run --no-fetch
+check "exit 0, all three branches moved" '[ $rc = 0 ] && echo "$out" | grep -q "^Moved 3 branch" && [ "$(git rev-parse c1)" = "$(git rev-parse origin/c1)" ]'
+check "HEAD is the starting commit, detached, no warning" 'at_start && ! echo "$out" | grep -q "could not switch back"'
+check "no pull-state left" '[ ! -e "$(pull_state)" ]'
+set +e; out=$($X status --no-fetch 2>&1); rc=$?; set -e; echo "$out"
+check "status from a detached HEAD works and marks no layer (here)" '[ $rc = 0 ] && ! echo "$out" | grep -qF "(here)"'
+check "status leaves HEAD alone" 'at_start'
+
+step "detached HEAD: a conflict pauses with the starting commit saved; --continue returns to it"
+conflict_setup detached-continue
+git checkout -q g1
+git switch -q --detach c3; start=$(git rev-parse HEAD)
+pull_run --no-fetch
+check "exit 3, no branch moved yet" '[ $rc = 3 ]'
+check "pull-state remembers the starting commit" 'grep -qx "detached=$start" "$(pull_state)" && grep -qx "orig=" "$(pull_state)"'
+printf 'a\nb mate+me\nc\nc2 v1\n' > g2; git add g2
+pull_run --continue
+check "continue: exit 0, branches moved" '[ $rc = 0 ] && echo "$out" | grep -q "^Moved 3 branch"'
+check "HEAD is the starting commit, detached; no pull-state" 'at_start && [ ! -e "$(pull_state)" ]'
+
+step "detached HEAD: a conflict, then --abort returns to the starting commit"
+conflict_setup detached-abort
+git checkout -q g1
+git switch -q --detach c3; start=$(git rev-parse HEAD)
+before=$(git for-each-ref refs/heads)
+pull_run --no-fetch
+check "exit 3" '[ $rc = 3 ]'
+pull_run --abort
+check "abort: exit 0, no branch moved, HEAD is the starting commit, detached" '[ $rc = 0 ] && [ "$(git for-each-ref refs/heads)" = "$before" ] && at_start && [ ! -e "$(pull_state)" ]'
+
+step "detached HEAD: --autostash, a clean pull and a conflict then --continue"
+LABEL=detached-stash; fresh_stack $LABEL; mate_of $LABEL
+mate_edit c1 g1 $'a\nb\nc\nmate\n'
+cd "$ROOT/$LABEL"; git fetch -q origin
+git switch -q --detach c3; start=$(git rev-parse HEAD); stack_json3
+echo dirty >> g2
+pull_run --no-fetch --autostash
+check "clean: stashed, restored, back on the starting commit" '[ $rc = 0 ] && echo "$out" | grep -qxF "Restored your uncommitted changes." && at_start && grep -qx dirty g2 && [ "$(stashes)" = 0 ]'
+conflict_setup detached-stash-conflict
+git switch -q --detach c3; start=$(git rev-parse HEAD)
+pull_run --no-fetch --autostash
+check "conflict: exit 3, stash held, state has both" '[ $rc = 3 ] && [ "$(stashes)" = 1 ] && grep -qx "detached=$start" "$(pull_state)" && grep -qx "autostash=$(git rev-parse refs/stash)" "$(pull_state)"'
+printf 'a\nb mate+me\nc\nc2 v1\n' > g2; git add g2
+pull_run --continue
+check "continue: restored, back on the starting commit, edit back" '[ $rc = 0 ] && echo "$out" | grep -qxF "Restored your uncommitted changes." && at_start && grep -qx dirty g1 && [ "$(stashes)" = 0 ]'
+
+step "detached HEAD: pull --json reports no current layer"
+LABEL=detached-json; fresh_stack $LABEL; mate_of $LABEL
+mate_edit c1 g1 $'a\nb\nc\nmate\n'
+cd "$ROOT/$LABEL"; git fetch -q origin
+git switch -q --detach c3; start=$(git rev-parse HEAD); stack_json3
+jrun pull --no-fetch
+jcheck "no layer is current" '[.layers[].current] | all(. == false)'
+check "HEAD is the starting commit" 'at_start'
+
 echo
 if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi
 echo "ALL SCENARIOS RAN"

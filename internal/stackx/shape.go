@@ -204,7 +204,7 @@ func (a *App) checkImport() error {
 // writes gh-stack's stack file and never runs gh stack sync, which rebases and
 // pushes. finalizePull calls it once every replay has succeeded and every
 // branch has moved, under the pull's backup; checkout keeps local commits.
-func (a *App) importShape(stack int, added []string, orig string) error {
+func (a *App) importShape(stack int, added []string, ps *pullState) error {
 	a.printf("Adding the remote's layers %s to your stack (gh stack unstack --local; gh stack checkout %d). Backup: %s\n",
 		strings.Join(added, ", "), stack, a.backupID)
 	num := fmt.Sprint(stack)
@@ -216,11 +216,7 @@ func (a *App) importShape(stack int, added []string, orig string) error {
 		return die("gh stack checkout %s failed after gh stack unstack --local: your stack is no longer tracked locally. Run gh stack checkout %s; branches have moved (backup %s)",
 			num, num, a.backupID)
 	}
-	if orig != "" {
-		if _, err := a.Git.Run("switch", "--quiet", orig); err != nil {
-			a.warn("could not switch back to %s", orig)
-		}
-	}
+	a.returnHome(ps)
 	return nil
 }
 
