@@ -31,5 +31,3 @@ No branch needed to move.
 In sync.  3 layers · main on origin
 Next: gh stackx prune
 ok: pull: nothing to move, exit 0
-
-ALL SCENARIOS RAN

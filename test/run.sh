@@ -966,6 +966,40 @@ set +e; out=$($X status --no-fetch 2>&1); rc=$?; set -e; echo "$out"
 check "status: c1 is merged and prunable again, no complaint" '[ $rc = 0 ] && echo "$out" | grep -qF "● c1 (merged, prunable)"'
 pull_run --no-fetch
 check "pull: nothing to move, exit 0" '[ $rc = 0 ] && ! echo "$out" | grep -qi "decide"'
+# spec 4.5: a paused gh-stack operation (its journal in the common dir) stops every command that moves refs.
+step "a paused gh-stack rebase or modify: pull, push, prune and restore refuse; status reports it"
+fresh_stack paused30
+echo "c3 local" >> g3; git commit -qam "c3 local"
+cd="$(git rev-parse --git-common-dir)"
+heads() { git for-each-ref --format='%(refname) %(objectname)' refs/heads; }
+before=$(heads)
+refuse_all() { # <journal name> <gh stack verb>
+  local j=$1 verb=$2 cmd
+  for cmd in "pull" "push --yes" "prune --yes" "restore x --yes"; do
+    set +e; out=$($X $cmd 2>"$ROOT/.err"); rc=$?; set -e; err=$(cat "$ROOT/.err"); echo "$cmd: rc=$rc $out$err"
+    check "$j: $cmd refuses (exit 1), naming gh stack $verb --continue or --abort" '[ $rc = 1 ] && [ -z "$out" ] && echo "$err" | grep -qF "gh stack '$verb' --continue or gh stack '$verb' --abort" && echo "$err" | grep -qF "$cd/'$j'"'
+  done
+  set +e; json=$($X pull --json 2>"$ROOT/.err"); rc=$?; set -e
+  check "$j: pull --json refuses with nothing on stdout" '[ $rc = 1 ] && [ -z "$json" ] && grep -q "is paused" "$ROOT/.err"'
+  check "$j: no branch moved" '[ "$(heads)" = "$before" ]'
+}
+printf '{"phase":"conflict"}\n' > "$cd/gh-stack-rebase-state"
+refuse_all gh-stack-rebase-state rebase
+set +e; out=$($X status --no-fetch 2>&1); rc=$?; set -e; echo "$out"
+check "status still works and notes the pause" '[ $rc = 0 ] && echo "$out" | grep -qF "a gh-stack rebase is paused"'
+git worktree add -q "$ROOT/paused30-wt" -b wt-b c1 2>/dev/null
+set +e; out=$(cd "$ROOT/paused30-wt" && $X pull 2>&1); rc=$?; set -e; echo "$out"
+check "from another worktree the common dir's journal still refuses" '[ $rc = 1 ] && echo "$out" | grep -qF "a gh-stack rebase is paused"'
+git worktree remove --force "$ROOT/paused30-wt"; git branch -q -D wt-b
+rm "$cd/gh-stack-rebase-state"
+printf '{"schema_version":1,"phase":"conflict","conflict_type":"rebase"}\n' > "$cd/gh-stack-modify-state"
+refuse_all gh-stack-modify-state modify
+printf '{"schema_version":1,"phase":"pending_submit"}\n' > "$cd/gh-stack-modify-state"
+set +e; out=$($X push --yes 2>&1); rc=$?; set -e; echo "$out"
+check "a modify journal in pending_submit does not block push" '[ $rc = 0 ] && ! echo "$out" | grep -q "is paused"'
+set +e; out=$($X status --no-fetch 2>&1); rc=$?; set -e
+check "...nor does status mention it" '! echo "$out" | grep -q "is paused"'
+rm "$cd/gh-stack-modify-state"
 
 echo
 if [ "$FAILS" != 0 ]; then echo "$FAILS CHECK(S) FAILED"; exit 1; fi

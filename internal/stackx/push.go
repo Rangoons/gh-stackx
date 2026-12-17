@@ -168,6 +168,9 @@ func (a *App) printPushPlan(plan map[int]*pushCard) {
 func (a *App) Push() error { return a.reported("push", a.push) }
 
 func (a *App) push() error {
+	if err := a.refusePaused(); err != nil {
+		return err
+	}
 	if a.rebaseInProgress() {
 		return die("a git rebase is in progress")
 	}

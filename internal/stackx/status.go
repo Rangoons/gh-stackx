@@ -491,6 +491,9 @@ func (a *App) idleLayer(ly *Layer) string {
 // when they differ.
 func (a *App) statusNotes() []string {
 	var notes []string
+	if m := pausedOp(a.commonDir); m != "" {
+		notes = append(notes, m)
+	}
 	for _, ly := range a.layers {
 		if ly.State == theme.Merged {
 			continue

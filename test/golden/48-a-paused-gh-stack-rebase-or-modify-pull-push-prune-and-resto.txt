@@ -1,0 +1,57 @@
+========== a paused gh-stack rebase or modify: pull, push, prune and restore refuse; status reports it
+pull: rc=1 gh stackx: a gh-stack rebase is paused (<tmp>/sandbox/paused30/.git/gh-stack-rebase-state): run gh stack rebase --continue or gh stack rebase --abort
+ok: gh-stack-rebase-state: pull refuses (exit 1), naming gh stack rebase --continue or --abort
+push --yes: rc=1 gh stackx: a gh-stack rebase is paused (<tmp>/sandbox/paused30/.git/gh-stack-rebase-state): run gh stack rebase --continue or gh stack rebase --abort
+ok: gh-stack-rebase-state: push --yes refuses (exit 1), naming gh stack rebase --continue or --abort
+prune --yes: rc=1 gh stackx: a gh-stack rebase is paused (<tmp>/sandbox/paused30/.git/gh-stack-rebase-state): run gh stack rebase --continue or gh stack rebase --abort
+ok: gh-stack-rebase-state: prune --yes refuses (exit 1), naming gh stack rebase --continue or --abort
+restore x --yes: rc=1 gh stackx: a gh-stack rebase is paused (<tmp>/sandbox/paused30/.git/gh-stack-rebase-state): run gh stack rebase --continue or gh stack rebase --abort
+ok: gh-stack-rebase-state: restore x --yes refuses (exit 1), naming gh stack rebase --continue or --abort
+ok: gh-stack-rebase-state: pull --json refuses with nothing on stdout
+ok: gh-stack-rebase-state: no branch moved
+Ahead of the remote.  3 layers · main on origin
+
+Push sends local (1)
+╭───────────────────────────────────╮
+│ c3 (here)                         │
+│ ↑ ahead: 1 local commit           │
+│ PR diff after push: 1 file, +2 −0 │
+╰───────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
+
+a gh-stack rebase is paused (<tmp>/sandbox/paused30/.git/gh-stack-rebase-state): run gh stack rebase --continue or gh stack rebase --abort
+
+Next: gh stackx push
+ok: status still works and notes the pause
+gh stackx: a gh-stack rebase is paused (<tmp>/sandbox/paused30/.git/gh-stack-rebase-state): run gh stack rebase --continue or gh stack rebase --abort
+ok: from another worktree the common dir's journal still refuses
+pull: rc=1 gh stackx: a gh-stack modify is paused (<tmp>/sandbox/paused30/.git/gh-stack-modify-state): run gh stack modify --continue or gh stack modify --abort
+ok: gh-stack-modify-state: pull refuses (exit 1), naming gh stack modify --continue or --abort
+push --yes: rc=1 gh stackx: a gh-stack modify is paused (<tmp>/sandbox/paused30/.git/gh-stack-modify-state): run gh stack modify --continue or gh stack modify --abort
+ok: gh-stack-modify-state: push --yes refuses (exit 1), naming gh stack modify --continue or --abort
+prune --yes: rc=1 gh stackx: a gh-stack modify is paused (<tmp>/sandbox/paused30/.git/gh-stack-modify-state): run gh stack modify --continue or gh stack modify --abort
+ok: gh-stack-modify-state: prune --yes refuses (exit 1), naming gh stack modify --continue or --abort
+restore x --yes: rc=1 gh stackx: a gh-stack modify is paused (<tmp>/sandbox/paused30/.git/gh-stack-modify-state): run gh stack modify --continue or gh stack modify --abort
+ok: gh-stack-modify-state: restore x --yes refuses (exit 1), naming gh stack modify --continue or --abort
+ok: gh-stack-modify-state: pull --json refuses with nothing on stdout
+ok: gh-stack-modify-state: no branch moved
+Ahead of the remote.  3 layers · main on origin
+
+Push sends local (1)
+╭───────────────────────────────────╮
+│ c3 (here)                         │
+│ ↑ ahead: 1 local commit           │
+│ push: fast-forward                │
+│ PR diff after push: 1 file, +2 −0 │
+╰───────────────────────────────────╯
+
+Nothing to do  ✓ c2   ✓ c1
+
+To <tmp>/sandbox/paused30.git
+   <sha>..<sha>  c3 -> c3
+Pushed 1 branches.
+ok: a modify journal in pending_submit does not block push
+ok: ...nor does status mention it
+
+ALL SCENARIOS RAN

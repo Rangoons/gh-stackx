@@ -13,6 +13,9 @@ func (a *App) Prune() error { return a.reported("prune", a.prune) }
 
 func (a *App) prune() error {
 	a.pruneOut = &pruneReport{Deleted: []string{}, Kept: []keptBranch{}}
+	if err := a.refusePaused(); err != nil {
+		return err
+	}
 	if err := a.resolveRemote(); err != nil {
 		return err
 	}
@@ -108,6 +111,9 @@ func (a *App) restore() error {
 		}
 		a.printBackups(backups)
 		return nil
+	}
+	if err := a.refusePaused(); err != nil {
+		return err
 	}
 	if a.rebaseInProgress() {
 		return die("a git rebase is in progress")

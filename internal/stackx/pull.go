@@ -466,6 +466,9 @@ func (a *App) pull() error {
 		a.println("Pull aborted; no branch was moved.")
 		return nil
 	}
+	if err := a.refusePaused(); err != nil {
+		return err
+	}
 	if a.Opt.Continue {
 		return a.pullContinue()
 	}
